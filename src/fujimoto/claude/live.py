@@ -118,11 +118,12 @@ def pid_alive(pid: int) -> bool:
 
     `PermissionError` means it exists but belongs to someone else, which still
     counts — the question is whether the registry file is stale. Delegates to
-    `platforms.pid_alive`, which forks for Windows.
+    `platforms.pid_alive`, which forks for Windows and owns the real probing
+    (its tests cover someone-else's-process via `PermissionError`).
 
-    >>> pid_alive(os.getpid())
-    True
     >>> pid_alive(0)
+    False
+    >>> pid_alive(-1)
     False
     """
     return _platform_pid_alive(pid)
