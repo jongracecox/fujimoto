@@ -120,6 +120,9 @@ from fujimoto.paging import PageStep, parse_page_step
 from fujimoto.settings import Settings, load_settings, save_settings
 from fujimoto import chats, config_command, session_query, session_state
 from fujimoto import broadcast
+from fujimoto import headless
+from fujimoto import provider
+from fujimoto.platforms import same_path
 from fujimoto.session_query import relative_time as _relative_time
 from fujimoto.session_state import StopKind
 from fujimoto.tmux import (
@@ -2125,7 +2128,11 @@ class SessionApp(App):
                         Label(
                             "Install with brew"
                             if sys.platform == "darwin"
-                            else "Show install command"
+                            else (
+                                "Show Windows tmux options"
+                                if sys.platform == "win32"
+                                else "Show install command"
+                            )
                         ),
                         id="install-tmux",
                     ),
@@ -2327,20 +2334,17 @@ class SessionApp(App):
     def _matching_worktree(self, path: Path) -> Path | None:
         """The project worktree `path` refers to, if it is one.
 
-        Compared by `resolve()` because the two sides come from different
+        Compared with `same_path` because the two sides come from different
         places: worktree paths are listed from the configured root, while a
         path reported by tmux or recorded by Claude is the physical one.
         """
         try:
-            target = path.resolve()
+            path.resolve()
         except OSError:  # pragma: no cover - resolve() rarely fails
             return None
         for wt in self._existing_worktrees:
-            try:
-                if wt.resolve() == target:
-                    return wt
-            except OSError:  # pragma: no cover
-                continue
+            if same_path(wt, path):
+                return wt
         return None
 
     def _direct_session_cwd(self, tmux_name: str) -> tuple[Path, str]:
@@ -5959,9 +5963,17 @@ class SessionApp(App):
         pr_session_name = f"{session.project}/pr-{session.name}"
         allowed = "Bash(git:*) Bash(gh:*)"
         model = launch_options.default_model(session.path).model
-        model_arg = f"--model {shlex.quote(model)} " if model else ""
+        wraps = provider.enabled()
+        model_arg = f"--model {shlex.quote(model)} " if model and not wraps else ""
+        head = (
+            " ".join(
+                shlex.quote(part) for part in provider.command_prefix(session.path)
+            )
+            if wraps
+            else "claude"
+        )
         command = (
-            f'claude -p {model_arg}--allowedTools "{allowed}" '
+            f'{head} -p {model_arg}--allowedTools "{allowed}" '
             f'"Push this branch and create a PR. '
             f'Follow project conventions from CLAUDE.md."'
         )
@@ -6843,6 +6855,27 @@ def _start_launch(target: LaunchTarget, *, attach: bool = True) -> str | None:
     # Broadcast hooks are added here too, after the options were saved, so
     # they are never stored as one of the session's own options.
     claude_args = broadcast.launch_args(project_name, working_dir, claude_args)
+    # When ollama launches are enabled the session runs through the ollama
+    # wrapper (`ollama launch claude … --`), which carries the default model.
+    command_prefix = provider.command_prefix(working_dir) if provider.enabled() else ()
+    # Windows without tmux (FUJIMOTO_WINDOWS_LAUNCH): run in the background
+    # behind a supervisor; `fujimoto connect` is the attach.
+    if headless.should_use_headless():
+        supervisor_pid = headless.launch(
+            resolved_name,
+            working_dir=working_dir,
+            system_prompt=system_prompt,
+            resume_session_id=resume_id,
+            fork_session=bool(fork_id) or target.fork_in_place,
+            extra_args=claude_args,
+            session_id=target.session_id,
+            prompt=target.prompt,
+            command_prefix=command_prefix,
+        )
+        session_state.set_supervisor(
+            resolved_name, mode="headless", supervisor_pid=supervisor_pid
+        )
+        return resolved_name
     launch_claude_in_tmux(
         project_name,
         working_dir,
@@ -6854,6 +6887,7 @@ def _start_launch(target: LaunchTarget, *, attach: bool = True) -> str | None:
         session_id=target.session_id,
         prompt=target.prompt,
         attach=attach,
+        command_prefix=command_prefix,
     )
     return resolved_name
 
@@ -7426,12 +7460,109 @@ def _prepare_resume(
     return None
 
 
+def _headless_open_sessions() -> list[tuple[str, session_state.SessionRecord]]:
+    """Open records recorded as headless, newest first."""
+    with_records = sorted(
+        (name, record)
+        for name, record in session_state.load_state().items()
+        if record.mode == "headless"
+    )
+    return sorted(with_records, key=lambda pair: pair[1].last_seen, reverse=True)
+
+
+def _run_headless_attach(target: LaunchTarget) -> None:
+    """Windows-without-tmux launch + attach: headless, then `connect` here."""
+    debug.log("cli.headless_attach", session=debug.rv(target.tmux_name))
+    resolved = _start_launch(target, attach=False)
+    if resolved is not None:
+        try:
+            headless.connect(resolved)
+        except KeyboardInterrupt:
+            # Ctrl-C detaches, same as typing /detach: the session keeps running.
+            print(
+                f"\n[detached — {resolved} keeps running; fujimoto connect {resolved}]"
+            )
+            _finish_debug_log()
+            return
+        _finish_debug_log()
+
+
+def _run_connect_command(args: argparse.Namespace) -> None:
+    """`fujimoto connect`: the attach view for headless sessions."""
+    name = args.session
+    if name is None:
+        candidates = _headless_open_sessions()
+        if not candidates:
+            print(
+                "fujimoto: no headless sessions. Start one with fujimoto new "
+                "(on a Windows machine without tmux, or with "
+                "FUJIMOTO_WINDOWS_LAUNCH=headless).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        if len(candidates) > 1:
+            print(
+                "fujimoto: several headless sessions; name one:\n"
+                + "\n".join(f"  {n}" for n, _ in candidates),
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        name = candidates[0][0]
+    _finish_debug_log()  # connect is a long-lived interactive loop
+    try:
+        headless.connect(name)
+    except KeyboardInterrupt:
+        pass
+
+
+def _find_headless(ref: str) -> tuple[str, session_state.SessionRecord] | None:
+    """The open headless record `ref` names (tmux name, or session id/prefix)."""
+    for name, record in _headless_open_sessions():
+        if (
+            ref == name
+            or record.claude_session_id == ref
+            or (
+                record.claude_session_id is not None
+                and record.claude_session_id.startswith(ref)
+            )
+        ):
+            return name, record
+    return None
+
+
 def _run_stop_command(args: argparse.Namespace) -> None:
     """`fujimoto stop`: end a session's claude process, keeping it resumable.
 
     The same stop as the TUI's and `Ctrl-A s`: the record stays open with
     `StopKind.STOPPED`, so the session shows as stopped and resumes with Enter.
+
+    A headless session has no tmux pane; it is stopped through its
+    supervisor's control port instead.
     """
+    headless_record = _find_headless(args.session)
+    if headless_record is not None:
+        tmux_name, record = headless_record
+        headless.stop(tmux_name)  # False when already gone; still stop the record
+        session_state.mark_stopped(tmux_name, record.claude_session_id)
+        debug.log("cli.stop", headless=debug.rv(tmux_name))
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "tmux_session": tmux_name,
+                        "claude_session_id": record.claude_session_id,
+                        "stopped": True,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print(
+                f"Stopped {tmux_name}"
+                + (f" ({record.claude_session_id})" if record.claude_session_id else "")
+            )
+        _finish_debug_log()
+        return
     try:
         tmux_name, session_id = session_query.tmux_for_session(args.session)
     except session_query.QueryError as e:
@@ -8823,6 +8954,29 @@ def _add_resume_commands(sub: argparse._SubParsersAction) -> None:
     )
     stop.add_argument("--json", action="store_true", help="Print JSON")
 
+    connect = sub.add_parser(
+        "connect",
+        help="Attach to a running headless session in this terminal",
+        description=(
+            "Attach to a headless (background) session — the Windows "
+            "without-tmux launch mode. Renders its live stream, forwards "
+            "what you type, and supports /interrupt, /stop and /detach. "
+            "Detaching leaves the session running. Without a name, picks "
+            "among the running headless sessions."
+        ),
+    )
+    connect.add_argument(
+        "session",
+        nargs="?",
+        default=None,
+        help="Headless session name (default: pick among running headless sessions)",
+    )
+
+    # Hidden: the detached supervisor entry point (`headless.launch` spawns
+    # it); never meant to be typed by a human, so no help text.
+    supervise = sub.add_parser("supervise", help=argparse.SUPPRESS)
+    supervise.add_argument("session")
+
 
 def _add_query_commands(sub: argparse._SubParsersAction) -> None:
     """The read-only `search`, `list`, `log` and `agent-instructions` subcommands."""
@@ -9281,6 +9435,13 @@ def main() -> None:
     if args.command == "stop":
         _run_stop_command(args)
         return
+    if args.command == "connect":
+        _run_connect_command(args)
+        return
+    if args.command == "supervise":
+        headless.supervise(args.session)
+        _finish_debug_log()
+        return
     if args.command == "config":
         _run_config_command(args, claude_args)
         return
@@ -9361,6 +9522,12 @@ def main() -> None:
             }[args.command]
             initial_target = prepare(args, claude_args)
             if initial_target is None:  # --detach: launched, nothing to attach
+                _finish_debug_log()
+                return
+            if headless.should_use_headless():
+                # Windows without tmux: launch in the background and attach
+                # here, in this terminal. Detach later leaves it running.
+                _run_headless_attach(initial_target)
                 _finish_debug_log()
                 return
         pending_fork: Path | None = None

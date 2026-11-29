@@ -1367,6 +1367,7 @@ class TestMain:
                 session_id=None,
                 prompt=None,
                 attach=True,
+                command_prefix=(),
             )
 
     def test_no_launch_when_target_not_set(self) -> None:
@@ -1416,6 +1417,7 @@ class TestMain:
                 session_id=None,
                 prompt=None,
                 attach=True,
+                command_prefix=(),
             )
 
 
@@ -6662,6 +6664,7 @@ class TestMainResume:
                 session_id=None,
                 prompt=None,
                 attach=True,
+                command_prefix=(),
             )
 
     def test_resume_restates_parent_session(self, tmp_path: Path) -> None:

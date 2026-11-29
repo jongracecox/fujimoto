@@ -29,7 +29,7 @@ state rather than an error, mirroring `settings.py` and `version_check.py`.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from enum import StrEnum
 from pathlib import Path
@@ -105,6 +105,14 @@ class SessionRecord:
     # chat, say. Worktrees keep theirs in `meta.json`, which outlives a
     # terminate.
     parent_session: str | None = None
+    # How the session runs: "" (a tmux pane — the classic kind) or "headless"
+    # (Windows-without-tmux: `fujimoto.headless` supervises a pipe-attached
+    # claude in the background; `fujimoto connect` is its attach). A record
+    # from an older fujimoto has "", which stays correct for those sessions.
+    mode: str = ""
+    # The `fujimoto supervise` process owning a headless session, for liveness
+    # checks; None for anything else. Never a claude pid.
+    supervisor_pid: int | None = None
 
     @property
     def path(self) -> Path:
@@ -256,6 +264,8 @@ def mark_open(
     branch: str = "",
     claude_session_id: str | None = None,
     parent_session: str | None = None,
+    mode: str = "",
+    supervisor_pid: int | None = None,
 ) -> None:
     """Record that a session is open. Called on every launch and reconnect.
 
@@ -263,7 +273,8 @@ def mark_open(
     stopped at all, whatever it was before. Which also means that if this one
     disappears without fujimoto being told, it reads as recovered. A
     `parent_session` replaces the recorded one (the latest starter is the
-    parent); None keeps it.
+    parent); None keeps it. `mode`/`supervisor_pid` follow the same
+    replace-on-launch rule; None keeps an existing supervisor pid.
     """
     with filelock.locked(_state_path()):
         state = load_state()
@@ -295,6 +306,9 @@ def mark_open(
             claude_args=existing.claude_args if existing is not None else None,
             parent_session=parent_session
             or (existing.parent_session if existing is not None else None),
+            mode=mode or (existing.mode if existing is not None else ""),
+            supervisor_pid=supervisor_pid
+            or (existing.supervisor_pid if existing is not None else None),
         )
         debug.log(
             "session_state.mark_open",
@@ -321,6 +335,30 @@ def mark_closed(tmux_name: str) -> None:
         )
         if removed:
             save_state(state)
+
+
+def set_supervisor(tmux_name: str, *, mode: str, supervisor_pid: int | None) -> None:
+    """Record how a session runs — `"headless"` with its supervisor pid.
+
+    Called after a headless launch (the supervisor's pid is only known once
+    spawned), so `stop` and liveness checks know the session is not a tmux
+    pane. A re-launch overwrites both.
+    """
+    with filelock.locked(_state_path()):
+        state = load_state()
+        record = state.get(tmux_name)
+        if record is None:  # pragma: no cover - launch marks open first
+            return
+        state[tmux_name] = replace(
+            record, mode=mode, supervisor_pid=supervisor_pid, last_seen=_now()
+        )
+        save_state(state)
+        debug.log(
+            "session_state.set_supervisor",
+            session=debug.rv(tmux_name),
+            mode=mode,
+            supervisor_pid=supervisor_pid,
+        )
 
 
 def mark_stopped(
