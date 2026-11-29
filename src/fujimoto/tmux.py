@@ -70,9 +70,29 @@ def set_terminal_title(title: str) -> None:
 
 
 def is_tmux_installed() -> bool:
+    """Whether tmux is present *and runnable* — a crash-on-start tmux counts
+    as absent.
+
+    Which matters for Windows `auto` launch mode: a broken MSYS tmux on PATH
+    (`tmux.list_sessions rc=3221225785`, i.e. STATUS_ENTRYPOINT_NOT_FOUND,
+    "entry point not found in a DLL") must send fujimoto down the headless
+    launch path, not the tmux one, and must not pass the TUI's gate either.
+    The probe is one cached `tmux -V`.
+    """
     found = shutil.which("tmux")
-    debug.log_once("tmux-installed", "tmux.installed", path=debug.rp(found))
-    return found is not None
+    if not found:
+        debug.log_once("tmux-installed", "tmux.installed", path="[absent]")
+        return False
+    probe = subprocess.run(["tmux", "-V"], capture_output=True, text=True)
+    works = probe.returncode == 0
+    debug.log_once(
+        "tmux-installed",
+        "tmux.installed",
+        path=debug.rp(found),
+        works=works,
+        rc=probe.returncode,
+    )
+    return works
 
 
 _LINUX_TMUX_HINTS: list[tuple[str, str]] = [

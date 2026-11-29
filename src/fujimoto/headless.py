@@ -114,12 +114,11 @@ def should_use_headless() -> bool:
 
     `FUJIMOTO_WINDOWS_LAUNCH` (`auto` by default) overrides: `headless`
     forces it wherever tmux is missing, `tmux` forces the tmux path, `auto`
-    takes headless only on native Windows without a tmux. macOS/Linux never
-    take the headless path on their own — that is a change of OS behaviour,
-    not a mode.
+    takes headless only on native Windows without a *runnable* tmux (a
+    broken binary on PATH counts as absent — see `tmux.is_tmux_installed`).
+    macOS/Linux never take the headless path on their own — that is a change
+    of OS behaviour, not a mode.
     """
-    import shutil
-
     setting = os.environ.get(WINDOWS_LAUNCH_ENV, "").strip().lower() or "auto"
     if setting not in LAUNCH_MODES:
         debug.log(
@@ -131,10 +130,12 @@ def should_use_headless() -> bool:
         return False
     if not sys.platform == "win32":
         return False
-    if setting == "headless":
-        return shutil.which("tmux") is None
-    # auto on win32: headless unless a tmux is genuinely installed.
-    return shutil.which("tmux") is None
+    # "Installed" means *runnable*: a broken MSYS tmux on PATH (rc=3221225785,
+    # STATUS_ENTRYPOINT_NOT_FOUND) sends launches headless, not into a tmux
+    # path that cannot work.
+    from fujimoto.tmux import is_tmux_installed
+
+    return not is_tmux_installed()
 
 
 # ---------------------------------------------------------------------------
