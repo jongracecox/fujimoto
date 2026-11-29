@@ -180,3 +180,17 @@ Three custom exception types, all caught in `main()`:
 - `ConfigError` — missing env var
 - `GitError` — git command failures, not in a repo
 - `TmuxError` — tmux not installed, install failure
+
+## Headless sessions (Windows without tmux)
+
+A Windows machine with no tmux still has records and a lifecycle; what
+differs is the runtime. A session launched by `fujimoto new`/`resume`/`chat`
+there (or anywhere `FUJIMOTO_WINDOWS_LAUNCH=headless` forces it) runs
+**headless**: claude behind a detached `fujimoto.headless` supervisor. The
+record says so via `SessionRecord.mode` (`""` = tmux pane, `"headless"`) and
+`supervisor_pid`. Status comes from the supervisor's `status.json`
+(running/idle/exited) rather than tmux; stopping goes through its control
+port; and an exit not caused by `stop` is stamped `RECOVERED`, exactly like a
+tmux pane that vanished. Attach is `fujimoto connect` (see
+`headless.md`), not `tmux attach`. See [sessions: status](#session-status)
+for the stop-kind rules that are shared.

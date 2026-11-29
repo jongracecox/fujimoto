@@ -294,3 +294,57 @@
 - **The link page closes on a focus check, with the handler holding the terminal back.** The page can't hear back from the handler once the browser passes a `fujimoto://` URL to macOS, and it can't see Chrome's "open this app?" prompt. Both facts are visible through focus: the prompt takes focus at once, while `fujimoto open` delays the terminal by a second. So 300 ms after the hand-off, a page that still has focus closes itself; one that doesn't waits for the user's return. Closing on `blur` (dismissed the prompt) and closing only on return (the tab lingered) were both tried first.
 - **cmux restore through `fujimoto --attach`, with fujimoto's own binding source.** cmux has three ways to make a pane restore without asking. `agent-hook` bindings auto-resume, but that source belongs to cmux's agent hooks, and such a binding gives way to cmux's tmux detection (`shouldYieldToDetectedSurfaceResumeBinding`). Detected `tmux attach` bindings are the second, but they lose the fujimoto loop (and failed with `record.missing`, see gotchas). The third is a binding the user approves once. `cmux.set_resume_binding` therefore uses source `fujimoto`, which cmux doesn't reserve, so the binding stays reviewable and tmux detection doesn't replace it. It uses `--shell`, because a binding with a structured `launch_command` can't be reviewed from the pane menu. The command reuses restart's hidden `--attach`, which falls back to the home screen when the session has gone. The binding is cleared on detach because the home screen has nothing to restore.
 - **A restored pane asks before relaunching a dead session.** After a crash or reboot cmux may restore dozens of fujimoto panes at once. Relaunching every recovered session unasked would start that many claude processes together, which can be what crashed the machine in the first place. So `--attach` relaunches only after a `[Y/n]` answer in that pane (Enter = yes, one keypress to resume), and starts nothing without a terminal to ask in. Reattaching to a session that is still running stays silent, since it starts nothing.
+- **Ollama sessions launch through the ollama wrapper, not env vars.** The
+  verified launch protocol is `ollama launch claude --model <name> -- <claude
+  args>`: it is what session start *and* resume need, it passes fujimoto's
+  every flag through `--` untouched, and it works identically on macOS,
+  Linux and Windows. Alternatives lost: an `ANTHROPIC_BASE_URL` env prefix
+  (POSIX shell only, collides with the hand-rolled quoting in
+  `build_claude_command`, and tmux never forwards env to an already-running
+  server), and a `--settings` `"env"` object (depends on a Claude settings
+  feature and needs another merge site for the last-`--settings` rule). So
+  `build_claude_command` takes a `command_prefix` that replaces the leading
+  `claude` — default `()`, byte-identical without ollama — and `provider.py`
+  (opt-in `ollama_enabled`) owns the wrapper.
+- **Ollama detection is advisory; enabling is explicit.** `provider.detect`
+  (`which` + `ollama --version`) only informs model choice and logging; it
+  never flips `ollama_enabled` on. A wrapper silently adopted on a machine
+  that merely has ollama installed would surprise every session; the user
+  turns it on with `fujimoto config set --global ollama_enabled true`.
+- **Under ollama, the default model rides the launcher, not claude's
+  `--model`.** The model an ollama launch runs is an Ollama name
+  (`glm-5.3-flash:cloud`), which claude's own `--model` cannot mean. So
+  `with_default_model` adds nothing when `ollama_enabled`, and the chain
+  `.fujimoto.yaml` `model` → `ollama_model` → first `ollama ls` model
+  resolves into the wrapper's `--model` via `provider.command_prefix`. A
+  session's own saved claude-side `--model` still passes through after `--`
+  and wins for claude itself. The default is still applied at launch,
+  never saved — the never-persisted rule holds unchanged (same rationale as
+  the `/model` global-setting gotcha in `launch_options.md`).
+- **Windows CLI support forks at small seams, not at tmux.** Windows has no
+  tmux and a live interactive claude TUI cannot detach/reattach there, so
+  the first phase makes the CLI work on win32 and leaves the TUI/tmux paths
+  POSIX-only: `platforms.pid_alive` (win32 has no `os.kill(pid, 0)`),
+  `platforms.same_path` (Windows path comparison is case-insensitive),
+  `platforms.looks_like_windows_path` to pick Claude's Windows
+  project-directory encoding *per path* (an MSYS `/c/…` string stays POSIX
+  shaped, so both platforms agree on any given path), and a platform-branch
+  `filelock` (`msvcrt.locking`, imported inside the branch — a module-level
+  `fcntl` import crashed every Windows command at startup).
+- **Headless background sessions: pipes, not a pty multiplexer.** An
+  interactive claude TUI cannot be detached and reattached on Windows
+  without something tmux-like owning a pseudoterminal, and building a ConPTY
+  multiplexer is not a phase — so background sessions run claude *headless*
+  (`-p --output-format stream-json --input-format stream-json`) under a
+  detached fujimoto supervisor holding its pipes. `fujimoto connect` is then
+  a view — tail-render the stream, forward typed input over a loopback
+  control port — which is exactly what "run in the background and connect
+  from the current terminal" wanted, at the cost that a headless session
+  cannot prompt for permissions: the launcher applies
+  `headless_permission_mode` (default `acceptEdits`). Transcripts land in
+  `~/.claude/projects` as always, so `list`/`log`/`search`/`send` are
+  untouched, and the Windows job object (`KILL_ON_JOB_CLOSE`) means killing
+  a supervisor can never orphan its claude. macOS/Linux never take this
+  path on their own: `should_use_headless` gates it on native win32 without
+  tmux, and `FUJIMOTO_WINDOWS_LAUNCH` (`auto`/`headless`/`tmux`) forces
+  either way.

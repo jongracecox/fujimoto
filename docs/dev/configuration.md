@@ -5,17 +5,27 @@
 ```sh
 export FUJIMOTO_WORKTREE_ROOT=~/git/worktrees/   # Optional: where worktrees are created
 export FUJIMOTO_GIT_ROOT=~/git/                  # Optional: enables project switching
-export FUJIMOTO_TERMINAL="alacritty --working-directory {dir}"  # Optional (Linux): terminal command
+export FUJIMOTO_TERMINAL="alacritty --working-directory {dir}"  # Optional (Linux, Windows): terminal command
 export FUJIMOTO_WINDOW_TITLE="{git_project} - {worktree_name}"   # Optional: terminal window title template
 export FUJIMOTO_META_KEY="C-a"                                   # Optional: in-session fujimoto chord (blank to disable)
 export FUJIMOTO_TMUX_PREFIX="C-b"                                # Optional: tmux prefix key (default: C-b)
 export FUJIMOTO_QUICK_TERMINAL_KEY="C-\`"                        # Optional: global quick-terminal toggle key (blank to disable)
 export FUJIMOTO_LOG_DIR=~/.fujimoto/logs                         # Optional: where --debug logs are written
+export FUJIMOTO_WINDOWS_LAUNCH=auto                              # Optional (Windows): auto | headless | tmux
 ```
 
-`FUJIMOTO_TERMINAL` only applies on Linux. Use `{dir}` as a placeholder for the
+`FUJIMOTO_TERMINAL` applies on Linux and Windows. On POSIX it is parsed as a
+shell string (POSIX token rules); on Windows as a Windows command line (quotes
+stripped, backslash paths kept intact). Use `{dir}` as a placeholder for the
 working directory; if absent, the directory is appended as the final argument.
-If unset, fujimoto auto-detects a common terminal emulator on PATH.
+If unset: Linux auto-detects a common terminal emulator on PATH; Windows
+prefers Windows Terminal (`wt`) and falls back to a `cmd /c start` console.
+
+`FUJIMOTO_WINDOWS_LAUNCH` picks how `fujimoto new`/`resume`/`chat` launch on
+Windows: `auto` (the default) runs sessions **headless** — in the background
+behind a supervisor, attached with `fujimoto connect` — when tmux is not
+installed; `headless` forces that; `tmux` forces the tmux path (only if a
+tmux is genuinely installed). On macOS/Linux it never changes anything.
 
 `FUJIMOTO_WINDOW_TITLE` is the suffix appended to the hard-coded
 `🧙🏽‍♂️ fujimoto` prefix when a Claude session is attached. Default:

@@ -10,7 +10,10 @@ state, never an error):
   `mark_open` preserves it — only `set_claude_args` changes it),
   `parent_session` (the starting session's peer address for sessions without
   a `meta.json` — chats; `mark_open(parent_session=…)` sets it, `None` keeps
-  it). `created` is
+  it), `mode` (`""` = a tmux pane, `"headless"` = a
+  `headless.py` background session) and `supervisor_pid` (who owns a
+  headless session; set after the launch by `set_supervisor`, a `None`
+  keeps it). `created` is
   stamped by the *first* `mark_open` and preserved by every later one, so it is
   the session's creation order rather than its last reconnect; it is what the
   home screen sorts by. Only `cwd` is required — every
@@ -32,7 +35,9 @@ state, never an error):
   `mark_closed(name)`, `mark_stopped(name, claude_session_id=None, *,
   kind=StopKind.STOPPED)` (the stamp that keeps a deliberate stop from being
   read as a crash; it always overwrites, so the user's latest decision wins),
-  `rename(old, new)`, `set_claude_args(name, args)`, `prune()`.
+  `rename(old, new)`, `set_claude_args(name, args)`, `set_supervisor(name, *,
+  mode, supervisor_pid)` (records how a session runs — headless — set after
+  the launch, when the supervisor's pid exists), `prune()`.
 - **A record's presence means "open"; its absence means "closed"** — which is
   also what a session fujimoto has never launched looks like. `mark_closed`
   therefore just deletes the record, and there is no reconciliation pass and
