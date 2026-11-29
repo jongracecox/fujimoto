@@ -145,7 +145,12 @@ def locked(path: Path, *, timeout: float = DEFAULT_TIMEOUT) -> Iterator[bool]:
         waited = time.monotonic() - started
         if acquired:
             os.ftruncate(fd, 0)
-            os.pwrite(fd, _holder_text().encode(), 0)
+            # Positional write at offset 0, portably: `os.pwrite` is
+            # POSIX-only. The position shift is harmless — `msvcrt.locking`
+            # seeks to 0 before touching the lock region, and `flock` is
+            # position-independent.
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, _holder_text().encode())
             if waited >= _POLL:
                 debug.log(
                     "filelock.waited", path=debug.rp(target), seconds=round(waited, 3)
