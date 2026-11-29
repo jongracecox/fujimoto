@@ -54,6 +54,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from fujimoto import debug
+from fujimoto import platforms
 
 NAMESPACE = "fujimoto-broadcast"
 PAYLOAD_VERSION = 1
@@ -807,13 +808,8 @@ class Listener:
 
 
 def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    """Liveness of a recorded listener pid; Windows-aware via `platforms`."""
+    return platforms.pid_alive(pid)
 
 
 def _registry_names() -> dict[str, tuple[str | None, str | None]]:

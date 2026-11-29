@@ -20,13 +20,13 @@ caller falls back to fujimoto's own tmux/session-state view.
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from fujimoto import debug
 from fujimoto.claude.log_parser import get_claude_projects_dir
+from fujimoto.platforms import pid_alive as _platform_pid_alive
 
 # `<session>:@<window>.%<pane>`. tmux forbids `:` in a session name, so the
 # last `:@` is the boundary.
@@ -117,22 +117,15 @@ def pid_alive(pid: int) -> bool:
     """Whether a process with this pid exists.
 
     `PermissionError` means it exists but belongs to someone else, which still
-    counts — the question is whether the registry file is stale.
+    counts — the question is whether the registry file is stale. Delegates to
+    `platforms.pid_alive`, which forks for Windows.
 
     >>> pid_alive(os.getpid())
     True
     >>> pid_alive(0)
     False
     """
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+    return _platform_pid_alive(pid)
 
 
 def _optional_str(value: object) -> str | None:

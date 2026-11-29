@@ -185,3 +185,36 @@ back after a cmux relaunch:
   and restore record; `cmux sessions list` shows which pane each Claude
   session is filed under; `~/Library/Application Support/cmux/session-history/`
   keeps the snapshot cmux restores from.
+
+## Windows
+
+- **`os.kill(pid, 0)` is not a liveness probe on Windows.** Python's win32
+  `os.kill` only sends `CTRL_C_EVENT`/`CTRL_BREAK_EVENT`; anything else
+  raises `PermissionError` (seen as "alive") or `OSError` (seen as dead) at
+  best. Anything asking "is this pid alive?" goes through
+  `platforms.pid_alive`, which probes with `OpenProcess` +
+  `GetExitCodeProcess` (`STILL_ACTIVE`) on win32. Note the asymmetry: a pid
+  this user cannot open reports *dead*, which is right for our own records
+  of our own children.
+- **`fcntl` does not exist on Windows.** `filelock.py` used to import it at
+  module level, killing every fujimoto command at startup. The kernel calls
+  now live in `_try_exclusive`/`_release` (`msvcrt.locking` on a byte range
+  behind the win32 branch); `msvcrt`/`fcntl` are both imported inside the
+  platform branch, never at module level, and tests inject the seam.
+- **Claude's Windows project-directory encoding is decided per path, not per
+  platform.** Windows-shaped paths (drive colon, backslashes) encode both
+  separators and the colon: `C:\\Users\\alice\\repo\\.fujimoto\\wt` →
+  `C--Users-alice-repo--fujimoto-worktrees-wt`. An MSYS-style
+  `/c/Users/...` string keeps POSIX encoding. **Unverified against a real
+  Windows Claude installation**: run one session on Windows and inspect
+  `~/.claude/projects/` spellings (drive-letter case? `\` vs `/`? dots?)
+  before trusting the encoding; until then the cwd index is the fallback.
+- **Windows path comparison is case-insensitive; POSIX is not.** `resolve()`
+  string equality that works on POSIX misses `C:\\repo` vs `c:\\repo`. The
+  shared answer is `platforms.same_path` (`normcase` + `resolve`, no-op
+  `normcase` on POSIX) — use it instead of raw comparisons; recorded cwds
+  fold via `log_parser._cwd_key`.
+- **`start_new_session=True` in `Popen` is POSIX-only.** It goes through
+  `setsid` and raises on win32. The terminal emulators (Linux) need it so
+  they survive parent exit; the Windows terminal branch spawns `wt`/`start`,
+  which outlive the parent by themselves.

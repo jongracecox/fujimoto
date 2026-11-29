@@ -3,7 +3,8 @@
 Cross-platform: macOS uses the app named by the global config's ``terminal``
 key (``terminal`` for Terminal.app, the default, or ``iterm2``). Linux uses
 the ``FUJIMOTO_TERMINAL`` env var if set, otherwise auto-detects a common
-terminal emulator on PATH.
+terminal emulator on PATH. Windows opens Windows Terminal (``wt.exe``) and
+falls back to a console window via ``cmd /c start``.
 
 The ``FUJIMOTO_TERMINAL`` env var is shell-quoted and may contain ``{dir}`` as
 a placeholder for the working directory. If ``{dir}`` is absent, the directory
@@ -123,8 +124,10 @@ def _open_linux_terminal(directory: Path) -> None:
 
     Uses ``FUJIMOTO_TERMINAL`` if set, else probes a list of common terminals.
     """
-    custom = os.environ.get("FUJIMOTO_TERMINAL", "").strip()
-    if custom:
+    custom = _custom_terminal_command()
+    if custom is not None:
+        # POSIX token grammar: FUJIMOTO_TERMINAL is documented shell-quoted,
+        # and paths here keep their POSIX spelling.
         parts = shlex.split(custom)
         if not parts:
             msg = "FUJIMOTO_TERMINAL is set but empty"
@@ -150,13 +153,50 @@ def _open_linux_terminal(directory: Path) -> None:
     raise OSError(msg)
 
 
+def _custom_terminal_command() -> str | None:
+    """The FUJIMOTO_TERMINAL value, or None when unset/blank."""
+    custom = os.environ.get("FUJIMOTO_TERMINAL", "").strip()
+    return custom or None
+
+
+def _open_windows_terminal(directory: Path) -> None:
+    """Open a terminal window on Windows in the given directory.
+
+    ``FUJIMOTO_TERMINAL`` is honoured ("shell-quoted" here means the Windows
+    command line: split with POSIX rules off, so backslash paths survive),
+    then Windows Terminal, then a plain console window via ``start``.
+    """
+    custom = _custom_terminal_command()
+    if custom is not None:
+        parts = shlex.split(custom, posix=False)
+        parts = [p.strip('"') for p in parts if p.strip('"')]
+        if not parts:
+            msg = "FUJIMOTO_TERMINAL is set but empty"
+            raise OSError(msg)
+        executable = parts[0]
+        if not shutil.which(executable):
+            msg = f"FUJIMOTO_TERMINAL refers to '{executable}' but it is not on PATH"
+            raise OSError(msg)
+        cmd = [executable, *_format_args(parts[1:], directory)]
+        subprocess.Popen(cmd)
+        return
+
+    wt = shutil.which("wt.exe") or shutil.which("wt")
+    if wt:
+        subprocess.Popen([wt, "-d", str(directory)])
+        return
+
+    subprocess.Popen(["cmd", "/c", "start", "", "cmd"], cwd=str(directory))
+
+
 def open_terminal(directory: Path, command: Sequence[str] | None = None) -> None:
     """Open a new terminal window in the given directory.
 
     macOS: the configured ``terminal`` (Terminal.app unless set to
     ``iterm2``), optionally running ``command`` there.
-    Linux: ``FUJIMOTO_TERMINAL`` env var, or auto-detected terminal emulator;
-    running a command is macOS-only.
+    Linux: ``FUJIMOTO_TERMINAL`` env var, or auto-detected terminal emulator.
+    Windows: ``FUJIMOTO_TERMINAL``, then Windows Terminal, then a console.
+    Running a command is macOS-only.
     """
     debug.log(
         "terminal.open",
@@ -185,6 +225,13 @@ def open_terminal(directory: Path, command: Sequence[str] | None = None) -> None
             msg = "Running a command in a new terminal window is macOS-only"
             raise OSError(msg)
         _open_linux_terminal(directory)
+        return
+
+    if sys.platform == "win32":
+        if command:
+            msg = "Running a command in a new terminal window is macOS-only"
+            raise OSError(msg)
+        _open_windows_terminal(directory)
         return
 
     msg = f"Opening a terminal is not supported on platform '{sys.platform}'"
