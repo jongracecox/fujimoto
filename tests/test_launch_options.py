@@ -281,3 +281,45 @@ class TestDefaultModel:
         assert read_claude_args(wt) == ["--verbose"]
         resolved = launch_options.resolve(wt, "proj/wt")
         assert "--model" not in resolved.args
+
+
+class TestOllamaDefaultModel:
+    """When launches run through ollama, the model rides the launcher."""
+
+    @staticmethod
+    def _enable(monkeypatch: pytest.MonkeyPatch, model: str | None) -> None:
+        monkeypatch.setattr("fujimoto.provider.enabled", lambda: True)
+        monkeypatch.setattr("fujimoto.provider.launch_model", lambda wd=None: model)
+
+    def test_no_claude_side_model_is_added(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        TestDefaultModel._global("model: opus\n")
+        self._enable(monkeypatch, "glm-5.3-flash:cloud")
+        # Even with a global `model` configured, nothing is appended: the
+        # ollama wrapper carries the model instead.
+        assert launch_options.with_default_model(("--x",), tmp_path) == ("--x",)
+
+    def test_no_model_available_still_launches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._enable(monkeypatch, None)
+        assert launch_options.with_default_model(("--x",), tmp_path) == ("--x",)
+
+    def test_explicit_claude_model_still_wins(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._enable(monkeypatch, "glm-5.3-flash:cloud")
+        args = ("--model", "sonnet")
+        assert launch_options.with_default_model(args, tmp_path) == args
+
+    def test_disabled_keeps_the_plain_chain(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("fujimoto.provider.enabled", lambda: False)
+        TestDefaultModel._global("model: opus\n")
+        assert launch_options.with_default_model(("--x",), tmp_path) == (
+            "--x",
+            "--model",
+            "opus",
+        )

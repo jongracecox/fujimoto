@@ -137,6 +137,29 @@ class TestGetSetUnset:
         cc.set_value("page_step", " 6 ", cc.Scope.GLOBAL)
         assert yaml.safe_load(global_config_path().read_text()) == {"page_step": "6"}
 
+    def test_ollama_keys_are_global_only(self, no_repo: None) -> None:
+        cc.set_value("ollama_enabled", "true", cc.Scope.GLOBAL)
+        cc.set_value("ollama_model", "glm-5.3-flash:cloud", cc.Scope.GLOBAL)
+        assert yaml.safe_load(global_config_path().read_text()) == {
+            "ollama_enabled": True,
+            "ollama_model": "glm-5.3-flash:cloud",
+        }
+        assert cc.get_value("ollama_enabled") == (True, cc.Scope.GLOBAL)
+        # Global-only by design: Ollama is a user-machine choice, not a repo one.
+        with pytest.raises(ConfigError, match="--global"):
+            cc.set_value("ollama_enabled", "true", cc.Scope.PROJECT)
+        with pytest.raises(ConfigError, match="--global"):
+            cc.set_value("ollama_model", "x", cc.Scope.PROJECT)
+
+    def test_headless_permission_mode(self, no_repo: None) -> None:
+        cc.set_value("headless_permission_mode", "acceptEdits", cc.Scope.GLOBAL)
+        assert cc.get_value("headless_permission_mode") == (
+            "acceptEdits",
+            cc.Scope.GLOBAL,
+        )
+        with pytest.raises(ConfigError, match="must be one of"):
+            cc.set_value("headless_permission_mode", "nag", cc.Scope.GLOBAL)
+
     def test_set_page_step_rejects_bad_value(self, no_repo: None) -> None:
         with pytest.raises(ConfigError, match="page_step"):
             cc.set_value("page_step", "half", cc.Scope.GLOBAL)

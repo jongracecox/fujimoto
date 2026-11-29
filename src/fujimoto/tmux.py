@@ -96,8 +96,18 @@ def install_tmux() -> None:
 
     macOS: installs via brew. Linux: cannot install automatically (would
     require sudo); instead raises a TmuxError with a distro-appropriate
-    install command for the user to run.
+    install command for the user to run. Windows: tmux needs a POSIX
+    environment (WSL, or MSYS2 under Git Bash); fujimoto's non-TUI commands
+    do not need tmux there, so the message says what the TUI requires.
     """
+    if sys.platform == "win32":
+        raise TmuxError(
+            "tmux is not installed. fujimoto's TUI needs tmux, which on "
+            "Windows requires WSL or MSYS2 (`pacman -S tmux` in Git Bash). "
+            "The CLI commands (fujimoto new, resume, list, connect) work "
+            "without it."
+        )
+
     if sys.platform.startswith("linux"):
         hint = _linux_install_hint()
         raise TmuxError(f"tmux is not installed. Run: {hint}")
@@ -112,12 +122,16 @@ def install_tmux() -> None:
 
 
 def list_all_sessions() -> list[str]:
-    """Return all tmux session names."""
-    result = subprocess.run(
-        ["tmux", "list-sessions", "-F", "#{session_name}"],
-        capture_output=True,
-        text=True,
-    )
+    """Return all tmux session names; [] when tmux is absent (Windows headless)."""
+    try:
+        result = subprocess.run(
+            ["tmux", "list-sessions", "-F", "#{session_name}"],
+            capture_output=True,
+            text=True,
+        )
+    except FileNotFoundError:
+        debug.log_once("tmux-list", "tmux.list_sessions", tmux="absent")
+        return []
     if result.returncode != 0:
         debug.log_once(
             "tmux-list",
@@ -554,6 +568,7 @@ def build_claude_command(
     extra_args: Sequence[str] = (),
     session_id: str | None = None,
     prompt: str | None = None,
+    command_prefix: Sequence[str] = (),
 ) -> str:
     """Compose the `claude` invocation for a new tmux session.
 
@@ -564,13 +579,20 @@ def build_claude_command(
     they come first and are shell-quoted, since tmux runs the result through
     a shell.
 
+    `command_prefix` replaces the leading `claude` (empty → `claude`, which
+    is what every session without an ollama wrapper runs). It ends with
+    `--`, so everything after it is handed to claude unchanged — prompt,
+    flags and all. Both are shell-quoted like everything else in the string.
+
     `session_id` fixes the new conversation's id up front (`--session-id`),
     so the caller knows it without waiting for a transcript. `prompt` is the
     first message, passed as claude's positional argument. It goes straight
     after `claude`, ahead of the launch options, because a variadic option
     there (`--allowedTools a b`) would otherwise swallow it.
     """
-    parts = ["claude"]
+    parts = (
+        [shlex.quote(part) for part in command_prefix] if command_prefix else ["claude"]
+    )
     if prompt:
         parts.append(shlex.quote(prompt))
     parts.extend(shlex.quote(a) for a in extra_args)
@@ -595,6 +617,7 @@ def create_session(
     extra_args: Sequence[str] = (),
     session_id: str | None = None,
     prompt: str | None = None,
+    command_prefix: Sequence[str] = (),
 ) -> None:
     claude_cmd = build_claude_command(
         system_prompt=system_prompt,
@@ -603,6 +626,7 @@ def create_session(
         extra_args=extra_args,
         session_id=session_id,
         prompt=prompt,
+        command_prefix=command_prefix,
     )
     debug.log(
         "tmux.create_session",
@@ -906,6 +930,7 @@ def launch_claude_in_tmux(
     session_id: str | None = None,
     prompt: str | None = None,
     attach: bool = True,
+    command_prefix: Sequence[str] = (),
 ) -> None:
     """Create the session if it isn't running, then attach unless `attach=False`.
 
@@ -920,6 +945,7 @@ def launch_claude_in_tmux(
         cwd=debug.rp(working_dir),
         resume=resume_session_id or "none",
         attach=attach,
+        wraps_claude=bool(command_prefix),
     )
     if not session_exists(name):
         create_session(
@@ -931,6 +957,7 @@ def launch_claude_in_tmux(
             extra_args=extra_args,
             session_id=session_id,
             prompt=prompt,
+            command_prefix=command_prefix,
         )
     if attach:
         attach_session(name)

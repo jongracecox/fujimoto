@@ -24,6 +24,12 @@ config's) only when the resolved options don't already name a model. Keeping it
 out of the saved options means changing the default reaches every session that
 has not pinned a model of its own. Without it, claude starts on whatever model
 was last picked with `/model` in any session, machine-wide.
+
+When launches run through ollama (`global_config.ollama_enabled`), the default
+model rides the launcher instead — `ollama launch claude --model <name> --`
+(via `provider.command_prefix`, which `_start_launch` asks for) and
+`with_default_model` adds nothing; a Claude-side `--model` in the launch
+options still names a model for claude itself and passes through the `--`.
 """
 
 from __future__ import annotations
@@ -322,9 +328,25 @@ def has_model_flag(args: Args) -> bool:
 
 
 def with_default_model(args: Args, working_dir: Path) -> Args:
-    """`args` plus `--model <default>`, unless they already pick a model."""
+    """`args` plus `--model <default>`, unless they already pick a model.
+
+    When launches run through ollama, `with_default_model` adds nothing: the
+    default model rides the launcher prefix (`provider.command_prefix`),
+    since a Claude-side `--model` naming an Anthropic model is wrong there.
+    """
     if has_model_flag(args):
         debug.log("launch_options.model", applied=False, reason="explicit")
+        return args
+    from fujimoto import provider as _provider
+
+    if _provider.enabled():
+        model = _provider.launch_model(working_dir)
+        debug.log(
+            "launch_options.model",
+            applied=model is not None,
+            source="ollama",
+            model=model or "none",
+        )
         return args
     default = default_model(working_dir)
     debug.log(

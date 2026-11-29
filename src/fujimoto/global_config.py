@@ -69,6 +69,15 @@ class GlobalConfig(BaseModel):
 
     # Passed to claude as `--model` unless a session's own options set one.
     model: str | None = None
+    # Run sessions through `ollama launch claude …` (see `provider.py`).
+    # Deliberately opt-in; never auto-enabled by detection.
+    ollama_enabled: bool = False
+    # The Ollama model ollama-backed launches run, or None to take the first
+    # model `ollama ls` lists. An Ollama model name, not a Claude one.
+    ollama_model: str | None = None
+    # How headless (background) sessions get permission decisions, one of
+    # `headless.PERMISSION_MODES`. None → `headless.DEFAULT_PERMISSION_MODE`.
+    headless_permission_mode: str | None = None
     # Whether the server-global quick-terminal key binding is installed.
     # None means the first-launch prompt has not been answered yet.
     quick_terminal: bool | None = None
@@ -122,6 +131,7 @@ def load_global_config() -> GlobalConfig:
         quick_terminal=config.quick_terminal,
         page_step=config.page_step,
         terminal=config.terminal,
+        ollama_enabled=config.ollama_enabled,
     )
     return config
 

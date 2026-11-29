@@ -336,6 +336,27 @@ class TestBuildClaudeCommand:
             == "claude --append-system-prompt 'it'\\''s fine'"
         )
 
+    def test_command_prefix_omitted_is_plain_claude(self) -> None:
+        assert (
+            build_claude_command(resume_session_id="abc", command_prefix=())
+            == "claude --resume abc"
+        )
+
+    def test_command_prefix_wraps_claude(self) -> None:
+        # The ollama wrapper ends in `--`; everything after is claude's.
+        assert (
+            build_claude_command(
+                prompt="hi",
+                resume_session_id="abc",
+                extra_args=("--verbose",),
+                command_prefix=("ollama", "launch", "claude", "--model", "x:8b", "--"),
+            )
+            == "ollama launch claude --model x:8b -- hi --verbose --resume abc"
+        )
+
+    def test_command_prefix_parts_are_quoted(self) -> None:
+        assert build_claude_command(command_prefix=("my ollama",)) == "'my ollama'"
+
 
 class TestTakePendingAction:
     """`Ctrl-A f` records intent as a session option, then detaches."""
@@ -915,6 +936,7 @@ class TestLaunchClaudeInTmux:
                 extra_args=(),
                 session_id=None,
                 prompt=None,
+                command_prefix=(),
             )
             mock_attach.assert_called_once_with("proj/20260309-test")
 
