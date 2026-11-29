@@ -201,6 +201,12 @@ back after a cmux relaunch:
   now live in `_try_exclusive`/`_release` (`msvcrt.locking` on a byte range
   behind the win32 branch); `msvcrt`/`fcntl` are both imported inside the
   platform branch, never at module level, and tests inject the seam.
+- **`os.pwrite`/`os.pread` are POSIX-only too.** `filelock.locked` wrote its
+  holder text with `os.pwrite` and crashed every Windows launch with
+  `AttributeError: module 'os' has no attribute 'pwrite'` — a bug that only
+  ever shows on Windows, so grepping for other such calls in the same commit
+  is worth doing (`os.ftruncate` is fine everywhere; `os.mkfifo`,
+  `os.fork` etc. are not).
 - **Claude's Windows project-directory encoding is decided per path, not per
   platform.** Windows-shaped paths (drive colon, backslashes) encode both
   separators and the colon: `C:\\Users\\alice\\repo\\.fujimoto\\wt` →

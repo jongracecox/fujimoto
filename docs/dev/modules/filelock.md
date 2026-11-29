@@ -16,7 +16,9 @@
 - Windows difference: `msvcrt` locks a byte *range* at the current position
   (the code seeks to 0 and claims one byte, mirroring flock's whole-file
   semantics), and Python's CRT releases the range when the process exits —
-  same crash-safety guarantee, reached differently.
+  same crash-safety guarantee, reached differently. The holder text is
+  written with `lseek(0)` + `write`, not `os.pwrite` (POSIX-only; see the
+  Windows gotcha).
 - `atomic_write(path, text)` — temp file in the same directory, then
   `os.replace`; the temp file never survives a failure. (`os.replace`
   over an existing file is the portable atomic rename.)
