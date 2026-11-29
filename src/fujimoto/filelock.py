@@ -7,7 +7,8 @@ overlapping writers lose one of their changes. `locked()` serialises the
 read-change-write; `atomic_write()` makes every write a rename, so a reader
 (which never locks) sees the old file or the new one, never half of either.
 
-The lock is `fcntl.flock` on a sidecar `<file>.lock`. The kernel releases it
+The lock is `fcntl.flock` on a sidecar `<file>.lock` (Windows:
+`msvcrt.locking` on the same sidecar). The kernel releases it
 when its holder exits, however that happens, so a crash cannot leave a stale
 lock and nothing has to detect one. While held, the lock file names its
 holder — pid, command and when it was taken — purely for diagnosis: a
@@ -21,7 +22,6 @@ holder's details. Bookkeeping must never freeze the TUI.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import json
 import os
 import sys
@@ -33,8 +33,48 @@ from pathlib import Path
 
 from fujimoto import debug
 
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
+
 DEFAULT_TIMEOUT = 2.0
 _POLL = 0.02
+
+# The one Windows lock region, at offset 0 — matching `fcntl.flock`, which
+# locks the whole file regardless of the current position.
+_LOCK_BYTES = 1
+
+
+def _try_exclusive(fd: int) -> bool:
+    """Take an exclusive, non-blocking lock on `fd`. False if it is held.
+
+    Tests inject this (monkeypatching) to exercise the Windows branch on POSIX.
+    """
+    if sys.platform == "win32":
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, _LOCK_BYTES)
+        except OSError:
+            return False
+        return True
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _release(fd: int) -> None:
+    """Release the lock `_try_exclusive` took."""
+    if sys.platform == "win32":
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, _LOCK_BYTES)
+        except OSError:  # pragma: no cover - holder exiting releases anyway
+            pass
+        return
+    fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 def lock_path(path: Path) -> Path:
@@ -96,14 +136,12 @@ def locked(path: Path, *, timeout: float = DEFAULT_TIMEOUT) -> Iterator[bool]:
     acquired = False
     try:
         while True:
-            try:
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if _try_exclusive(fd):
                 acquired = True
                 break
-            except BlockingIOError:
-                if time.monotonic() - started >= timeout:
-                    break
-                time.sleep(_POLL)
+            if time.monotonic() - started >= timeout:
+                break
+            time.sleep(_POLL)
         waited = time.monotonic() - started
         if acquired:
             os.ftruncate(fd, 0)
@@ -127,7 +165,7 @@ def locked(path: Path, *, timeout: float = DEFAULT_TIMEOUT) -> Iterator[bool]:
         if acquired:
             # Clear the holder so a free lock reads as free.
             os.ftruncate(fd, 0)
-            fcntl.flock(fd, fcntl.LOCK_UN)
+            _release(fd)
         os.close(fd)
 
 

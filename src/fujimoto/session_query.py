@@ -39,6 +39,7 @@ from typing import TextIO, TypeVar, cast
 
 from fujimoto import broadcast, debug, session_state
 from fujimoto.claude import live
+from fujimoto.platforms import same_path
 from fujimoto.claude import search as claude_search
 from fujimoto.claude.log_parser import (
     INJECTED_PREFIXES,
@@ -130,7 +131,8 @@ def relative_time(dt: datetime) -> str:
 
 
 def _same_path(a: Path, b: Path) -> bool:
-    return _resolved(a) == _resolved(b)
+    """Same location; case-insensitive on Windows via `platforms.same_path`."""
+    return same_path(a, b)
 
 
 def _resolved(path: Path) -> Path:

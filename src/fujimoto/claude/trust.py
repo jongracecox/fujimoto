@@ -50,6 +50,9 @@ def is_trusted(path: Path, state_file: Path | None = None) -> bool | None:
         candidates.add(str(path.resolve()))
     except OSError:  # pragma: no cover - resolve() rarely fails
         pass
+    # Windows stores keys with the recorded path's case, and the caller's
+    # case can differ; normcase folds case (and is a no-op on POSIX).
+    candidates.update(os.path.normcase(candidate) for candidate in list(candidates))
     trusted = any(
         isinstance(entry := projects.get(key), dict)
         and entry.get("hasTrustDialogAccepted") is True

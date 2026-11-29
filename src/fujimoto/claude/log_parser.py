@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from fujimoto import debug
+from fujimoto.platforms import looks_like_windows_path
 
 
 class ClaudeLogError(Exception):
@@ -156,17 +157,26 @@ class ClaudeSession:
 # under the default `<repo>/.fujimoto/worktrees/` root.
 _ENCODE_CHARS = re.compile(r"[/.]")
 
+# Windows paths: the drive colon and backslash encode too, per Claude's
+# Windows convention (`C:\\Users\\alice\\repo\\.fujimoto\\wt` becomes
+# `C--Users-alice-repo--fujimoto-worktrees-wt`). Which shapes to encode is
+# decided per path, not per platform, so an MSYS-style `/c/Users/...` string
+# keeps POSIX encoding everywhere.
+_WINDOWS_ENCODE_CHARS = re.compile(r"[\\/.:]")
+
 
 def _normalize(path: Path | str) -> str:
-    """Path as a plain string with any trailing slash removed."""
-    return str(path).rstrip("/") or "/"
+    """Path as a plain string with any trailing separator removed."""
+    text = str(path).rstrip("/\\")
+    return text or "/"
 
 
 def encode_project_path(path: Path) -> str:
     """Encode a project path for use as a Claude projects directory name.
 
-    Replaces forward slashes *and dots* with hyphens, matching Claude's
-    convention.
+    Replaces separators *and dots* with hyphens, matching Claude's
+    convention. Windows-shaped paths (drive letter or backslash) also encode
+    the drive colon.
 
     >>> encode_project_path(Path("/Users/alice/git/myproject"))
     '-Users-alice-git-myproject'
@@ -176,8 +186,29 @@ def encode_project_path(path: Path) -> str:
     '-repo--fujimoto-worktrees-20260309-fix'
     >>> encode_project_path(Path("/tmp/test/"))
     '-tmp-test'
+    >>> encode_project_path(Path(r"C:\\Users\\alice\\repo\\.fujimoto\\worktrees\\x"))
+    'C--Users-alice-repo--fujimoto-worktrees-x'
+    >>> encode_project_path(Path("C:/Users/alice/repo"))
+    'C--Users-alice-repo'
     """
-    return _ENCODE_CHARS.sub("-", _normalize(path))
+    text = _normalize(path)
+    chars = _WINDOWS_ENCODE_CHARS if looks_like_windows_path(text) else _ENCODE_CHARS
+    return chars.sub("-", text)
+
+
+def _cwd_key(cwd: str) -> str:
+    """Comparison key for a recorded `cwd`.
+
+    Windows records and callers can disagree about letter case (`C:\\repo`
+    vs `c:\\repo`), and Windows path comparison is case-insensitive, so
+    Windows-shaped cwds fold case; POSIX ones do not.
+    """
+    return cwd.casefold() if looks_like_windows_path(cwd) else cwd
+
+
+def _cwd_under(text: str, root: str) -> bool:
+    """Whether `text` is `root` itself or a directory below it, under `/`."""
+    return text == root or text.startswith(root + "/") or text.startswith(root + "\\")
 
 
 def get_claude_projects_dir() -> Path:
@@ -254,7 +285,7 @@ def _cwd_index() -> dict[str, list[Path]]:
             cwd = _first_cwd(log)
             if cwd is None:
                 continue
-            dirs = index.setdefault(cwd, [])
+            dirs = index.setdefault(_cwd_key(cwd), [])
             if session_dir not in dirs:
                 dirs.append(session_dir)
 
@@ -281,12 +312,22 @@ def recorded_cwds_under(base: Path) -> list[Path]:
     projects_dir = get_claude_projects_dir()
     prefix = encode_project_path(base)
     root = _normalize(base)
+    # Windows path comparison is case-insensitive, and the encoded directory
+    # name has lost the shape that says so — decide from the base path.
+    insensitive = looks_like_windows_path(root)
+    prefix_cmp = prefix.casefold() if insensitive else prefix
+
+    def _fold(text: str) -> str:
+        return text.casefold() if insensitive else text
+
     try:
-        candidates = [
-            d
-            for d in projects_dir.iterdir()
-            if d.is_dir() and (d.name == prefix or d.name.startswith(prefix + "-"))
-        ]
+        candidates = []
+        for d in projects_dir.iterdir():
+            if not d.is_dir():
+                continue
+            name = _fold(d.name)
+            if name == prefix_cmp or name.startswith(prefix_cmp + "-"):
+                candidates.append(d)
     except OSError:
         candidates = []
     found: set[str] = set()
@@ -296,7 +337,7 @@ def recorded_cwds_under(base: Path) -> list[Path]:
             (c for log in session_dir.glob("*.jsonl") if (c := _first_cwd(log))),
             None,
         )
-        if cwd is not None and (cwd == root or cwd.startswith(root + "/")):
+        if cwd is not None and _cwd_under(_fold(cwd), _fold(root)):
             found.add(cwd)
         else:
             rejected += 1
@@ -341,7 +382,7 @@ def session_dirs_for_path(project_path: Path) -> list[Path]:
 
     index = _cwd_index()
     for variant in variants:
-        found = index.get(_normalize(variant))
+        found = index.get(_cwd_key(_normalize(variant)))
         if found:
             # The fallback firing is unusual enough to always be worth a line.
             debug.log_once(

@@ -83,6 +83,29 @@ class TestEncodeProjectPath:
     def test_dot_inside_a_name(self) -> None:
         assert encode_project_path(Path("/git/site.com")) == "-git-site-com"
 
+    # Windows-shaped paths encode the drive colon and both separators. The
+    # convention is decided by the *path's shape*, not the running platform,
+    # so these hold on POSIX CI too. The exact convention needs confirming
+    # against a real Windows Claude installation (docs/dev/gotchas.md).
+    def test_windows_backslash_path(self) -> None:
+        assert (
+            encode_project_path(
+                Path(r"C:\Users\alice\repo\.fujimoto\worktrees\20260309-fix")
+            )
+            == "C--Users-alice-repo--fujimoto-worktrees-20260309-fix"
+        )
+
+    def test_windows_forward_slash_path(self) -> None:
+        assert encode_project_path(Path("C:/Users/alice/repo")) == "C--Users-alice-repo"
+
+    def test_windows_trailing_separator(self) -> None:
+        assert encode_project_path(Path(r"C:\repo\\")) == "C--repo"
+
+    def test_msys_style_stays_posix_shaped(self) -> None:
+        # An MSYS-style path has no drive colon and no backslashes, so it
+        # keeps the POSIX encoding — the shape rule, not the platform.
+        assert encode_project_path(Path("/c/Users/alice/repo")) == "-c-Users-alice-repo"
+
 
 class TestGetClaudeProjectsDir:
     def test_returns_expected_path(self, monkeypatch: pytest.MonkeyPatch) -> None:

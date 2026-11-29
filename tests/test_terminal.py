@@ -14,6 +14,7 @@ from fujimoto.terminal import (
     _open_iterm,
     _open_linux_terminal,
     _open_terminal_app,
+    _open_windows_terminal,
     _shell_line,
     open_terminal,
 )
@@ -211,6 +212,53 @@ class TestOpenLinuxTerminal:
             _open_linux_terminal(Path("/tmp/x"))
 
 
+class TestOpenWindowsTerminal:
+    @patch("fujimoto.terminal.subprocess.Popen")
+    @patch("fujimoto.terminal.shutil.which")
+    def test_uses_windows_terminal_when_available(
+        self, mock_which: object, mock_popen: object
+    ) -> None:
+        def which(cmd: str) -> str | None:
+            return "C:\\Program Files\\wt.exe" if cmd.startswith("wt") else None
+
+        mock_which.side_effect = which  # type: ignore[union-attr]
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+
+            os.environ.pop("FUJIMOTO_TERMINAL", None)
+            _open_windows_terminal(Path(r"C:\repo"))
+
+        cmd = mock_popen.call_args[0][0]  # type: ignore[union-attr]
+        assert cmd == ["C:\\Program Files\\wt.exe", "-d", r"C:\repo"]
+
+    @patch("fujimoto.terminal.subprocess.Popen")
+    @patch("fujimoto.terminal.shutil.which", return_value=None)
+    def test_falls_back_to_start(self, _which: object, mock_popen: object) -> None:
+        import os
+
+        os.environ.pop("FUJIMOTO_TERMINAL", None)
+        _open_windows_terminal(Path(r"C:\repo"))
+
+        args, kwargs = mock_popen.call_args  # type: ignore[union-attr]
+        assert args[0][0:3] == ["cmd", "/c", "start"]
+        assert kwargs["cwd"] == r"C:\repo"
+
+    @patch("fujimoto.terminal.subprocess.Popen")
+    @patch("fujimoto.terminal.shutil.which", return_value=r"C:\bin\myterm.exe")
+    def test_env_var_keeps_backslash_paths(
+        self, _which: object, mock_popen: object
+    ) -> None:
+        # Windows tokenisation: quotes are stripped, backslashes survive.
+        with patch.dict(
+            "os.environ",
+            {"FUJIMOTO_TERMINAL": '"C:\\my tools\\term.exe" --cwd {dir}'},
+        ):
+            _open_windows_terminal(Path(r"C:\repo"))
+
+        cmd = mock_popen.call_args[0][0]  # type: ignore[union-attr]
+        assert cmd == ["C:\\my tools\\term.exe", "--cwd", r"C:\repo"]
+
+
 class TestOpenTerminalDispatch:
     @patch("fujimoto.terminal.sys.platform", "linux")
     @patch("fujimoto.terminal._open_linux_terminal")
@@ -224,6 +272,17 @@ class TestOpenTerminalDispatch:
             open_terminal(Path("/tmp/x"), ["fujimoto"])
 
     @patch("fujimoto.terminal.sys.platform", "win32")
+    @patch("fujimoto.terminal._open_windows_terminal")
+    def test_windows_dispatches_to_windows_handler(self, mock_handler: object) -> None:
+        open_terminal(Path(r"C:\tmp\y"))
+        mock_handler.assert_called_once_with(Path(r"C:\tmp\y"))  # type: ignore[union-attr]
+
+    @patch("fujimoto.terminal.sys.platform", "win32")
+    def test_windows_rejects_a_command(self) -> None:
+        with pytest.raises(OSError, match="macOS-only"):
+            open_terminal(Path(r"C:\tmp\y"), ["fujimoto"])
+
+    @patch("fujimoto.terminal.sys.platform", "sunos")
     def test_unsupported_platform_raises(self) -> None:
         with pytest.raises(OSError, match="not supported on platform"):
             open_terminal(Path("/tmp/x"))

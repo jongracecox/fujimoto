@@ -80,6 +80,42 @@ class TestLocked:
                     assert acquired is False
         assert "held_by_pid=unknown" in debug_log()
 
+    def test_acquire_goes_through_the_seam(self, tmp_path: Path) -> None:
+        # The kernel call is `_try_exclusive`/`_release` (POSIX flock or the
+        # msvcrt branch behind it). Driving them directly holds on any
+        # platform: failed acquire never releases, and the pair is balanced.
+        state = tmp_path / "sessions.json"
+        calls: list[str] = []
+        with (
+            patch.object(
+                filelock,
+                "_try_exclusive",
+                side_effect=lambda fd: calls.append("try") or False,
+            ),
+            patch.object(
+                filelock, "_release", side_effect=lambda fd: calls.append("release")
+            ),
+        ):
+            with filelock.locked(state, timeout=0.02) as acquired:
+                assert acquired is False
+        assert calls.count("release") == 0  # a failed acquire is never released
+        assert calls.count("try") >= 2  # it polled for the lock until timeout
+
+        calls.clear()
+        with (
+            patch.object(
+                filelock,
+                "_try_exclusive",
+                side_effect=lambda fd: calls.append("try") or True,
+            ),
+            patch.object(
+                filelock, "_release", side_effect=lambda fd: calls.append("release")
+            ),
+        ):
+            with filelock.locked(state) as acquired:
+                assert acquired is True
+        assert calls == ["try", "release"]
+
 
 class TestReadHolder:
     @pytest.mark.parametrize("content", ["", "not json", "[1, 2]"])
