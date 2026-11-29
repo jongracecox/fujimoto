@@ -41,7 +41,9 @@ detach/reattach without a pty multiplexer; pipes can.
   events render as nothing.
 - `should_use_headless()` — the launch-mode gate: `FUJIMOTO_WINDOWS_LAUNCH`
   (`auto`/`headless`/`tmux`); `auto` takes headless only on native win32
-  without tmux. macOS/Linux never switch on their own.
+  without a **runnable** tmux (`tmux.is_tmux_installed` probes `tmux -V`,
+  since a broken MSYS binary on PATH crashes with rc=3221225785 and must
+  not block the headless path). macOS/Linux never switch on their own.
 - `stop(name)` — through the control port; False when nothing is running.
 
 Session record: `SessionRecord.mode` (`""` = tmux pane, `"headless"`) and

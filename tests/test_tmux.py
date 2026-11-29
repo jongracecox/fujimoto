@@ -50,11 +50,28 @@ class TestSessionName:
 
 
 class TestIsTmuxInstalled:
-    def test_returns_true_when_found(self) -> None:
-        with patch("fujimoto.tmux.shutil.which", return_value="/usr/bin/tmux"):
+    def test_true_when_found_and_runnable(self) -> None:
+        with (
+            patch("fujimoto.tmux.shutil.which", return_value="/usr/bin/tmux"),
+            patch(
+                "fujimoto.tmux.subprocess.run",
+                return_value=MagicMock(returncode=0, stdout="tmux 3.4\n", stderr=""),
+            ),
+        ):
             assert is_tmux_installed() is True
 
-    def test_returns_false_when_missing(self) -> None:
+    def test_false_when_found_but_crashes_on_start(self) -> None:
+        # Broken Windows MSYS tmux: rc=0xC0000139 (STATUS_ENTRYPOINT_NOT_FOUND).
+        with (
+            patch("fujimoto.tmux.shutil.which", return_value="C:/git/usr/bin/tmux"),
+            patch(
+                "fujimoto.tmux.subprocess.run",
+                return_value=MagicMock(returncode=3221225785, stdout="", stderr=""),
+            ),
+        ):
+            assert is_tmux_installed() is False
+
+    def test_false_when_missing(self) -> None:
         with patch("fujimoto.tmux.shutil.which", return_value=None):
             assert is_tmux_installed() is False
 

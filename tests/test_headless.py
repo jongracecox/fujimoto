@@ -381,30 +381,30 @@ class TestLaunchMode:
 
     def test_forced_headless_without_tmux(self, monkeypatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr("shutil.which", lambda name: None)
+        monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: False)
         monkeypatch.setenv("FUJIMOTO_WINDOWS_LAUNCH", "headless")
         assert headless.should_use_headless() is True
 
     def test_forced_headless_with_tmux_uses_tmux(self, monkeypatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/tmux")
+        monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: True)
         monkeypatch.setenv("FUJIMOTO_WINDOWS_LAUNCH", "headless")
         assert headless.should_use_headless() is False
 
     def test_tmux_setting_forces_tmux(self, monkeypatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr("shutil.which", lambda name: None)
+        monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: False)
         monkeypatch.setenv("FUJIMOTO_WINDOWS_LAUNCH", "tmux")
         assert headless.should_use_headless() is False
 
     def test_auto_on_windows_without_tmux(self, monkeypatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr("shutil.which", lambda name: None)
+        monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: False)
         monkeypatch.delenv("FUJIMOTO_WINDOWS_LAUNCH", raising=False)
         assert headless.should_use_headless() is True
 
     def test_unknown_setting_falls_back_to_auto(self, monkeypatch) -> None:
         monkeypatch.setattr(sys, "platform", "win32")
-        monkeypatch.setattr("shutil.which", lambda name: None)
+        monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: False)
         monkeypatch.setenv("FUJIMOTO_WINDOWS_LAUNCH", "wat?")
         assert headless.should_use_headless() is True

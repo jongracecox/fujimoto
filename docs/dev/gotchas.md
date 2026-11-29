@@ -215,6 +215,13 @@ back after a cmux relaunch:
   Windows Claude installation**: run one session on Windows and inspect
   `~/.claude/projects/` spellings (drive-letter case? `\` vs `/`? dots?)
   before trusting the encoding; until then the cwd index is the fallback.
+- **A broken `tmux` on PATH must read as absent.** A Windows machine had a
+  broken MSYS tmux: every invocation died instantly with
+  `rc=3221225785` (`0xC0000139`, STATUS_ENTRYPOINT_NOT_FOUND — a DLL entry
+  point went missing). `shutil.which("tmux")` finding it is not evidence
+  anything works, so `is_tmux_installed` probes `tmux -V` and "installed"
+  means *runnable*; otherwise `auto` launches went down a tmux path that
+  could never work and the TUI gated on nothing.
 - **Windows path comparison is case-insensitive; POSIX is not.** `resolve()`
   string equality that works on POSIX misses `C:\\repo` vs `c:\\repo`. The
   shared answer is `platforms.same_path` (`normcase` + `resolve`, no-op
