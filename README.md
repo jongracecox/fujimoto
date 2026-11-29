@@ -222,9 +222,10 @@ fujimoto config set claude_args --project -- --plugin-dir ./plugins
 | `on_error` | project | `abort` / `continue` |
 | `copy`, `link`, `init` | project | shown, but edited in `.fujimoto.yaml` itself |
 
-### Running sessions on Ollama (local models)
+### Running sessions on Ollama (local and cloud models)
 
-fujimoto can run every session through Ollama, so a local model backs Claude
+fujimoto can run every session through Ollama, so a local or cloud model
+backs Claude
 Code:
 
 ```sh

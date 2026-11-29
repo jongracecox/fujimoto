@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from fujimoto.claude import live
+from fujimoto import platforms
 
 
 def _write(directory: Path, name: str, data: object) -> Path:
@@ -55,7 +56,8 @@ class TestPidAlive:
         def _raise(pid: int, sig: int) -> None:
             raise ProcessLookupError
 
-        monkeypatch.setattr(live.os, "kill", _raise)
+        # pid_alive delegates to platforms.pid_alive, which asks os.kill.
+        monkeypatch.setattr(platforms.os, "kill", _raise)
         assert not live.pid_alive(12345)
 
     def test_someone_elses_process_is_alive(
@@ -64,7 +66,7 @@ class TestPidAlive:
         def _raise(pid: int, sig: int) -> None:
             raise PermissionError
 
-        monkeypatch.setattr(live.os, "kill", _raise)
+        monkeypatch.setattr(platforms.os, "kill", _raise)
         assert live.pid_alive(1)
 
 
