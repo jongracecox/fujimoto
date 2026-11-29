@@ -1,7 +1,8 @@
 # `tmux.py`
 
 **`tmux.py`** — tmux session management:
-- `is_tmux_installed()` / `install_tmux()` — detection and install. macOS: brew install. Linux: raises `TmuxError` with a distro-appropriate install command (apt-get/dnf/pacman/zypper/apk) — does not invoke sudo automatically.
+- `is_tmux_installed()` / `install_tmux()` — detection and install. macOS: brew install. Linux: raises `TmuxError` with a distro-appropriate install command (apt-get/dnf/pacman/zypper/apk) — does not invoke sudo automatically. Windows: raises `TmuxError` naming WSL / MSYS2 options and pointing at the CLI commands that work without tmux.
+- `build_claude_command(..., command_prefix=)` — `command_prefix` replaces the leading `claude` (default `()`, byte-identical to before); it is shell-quoted like everything else and ends with `--`, so all of fujimoto's flags pass to claude untouched. Used for Ollama-backed launches (`ollama launch claude … --`), threaded from `_start_launch` via `launch_claude_in_tmux` and `create_session`.
 - `list_all_sessions()` — lists all active tmux session names
 - `list_session_paths()` — `{name: start directory}` for every session in one `list-sessions` call; `{}` when no server runs or tmux is not installed (it catches `OSError`, since the query commands must not require tmux)
 - `list_project_sessions(project)` — lists active tmux sessions for a project

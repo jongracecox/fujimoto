@@ -99,6 +99,17 @@ def _parse_on_error(text: str) -> object:
     return value
 
 
+def _parse_permission_mode(text: str) -> object:
+    from fujimoto.headless import PERMISSION_MODES
+
+    value = text.strip()
+    if value not in PERMISSION_MODES:
+        raise ConfigError(
+            f"headless_permission_mode must be one of {', '.join(PERMISSION_MODES)}"
+        )
+    return value
+
+
 @dataclass(frozen=True)
 class KeySpec:
     name: str
@@ -116,6 +127,29 @@ KEYS: tuple[KeySpec, ...] = (
         "session's launch options set one. Project beats global.",
         (Scope.GLOBAL, Scope.PROJECT),
         _parse_model,
+    ),
+    KeySpec(
+        "ollama_enabled",
+        "Run sessions through `ollama launch claude …` (true/false). Ollama "
+        "is never auto-enabled; see also ollama_model.",
+        (Scope.GLOBAL,),
+        _parse_bool,
+    ),
+    KeySpec(
+        "ollama_model",
+        "Ollama model ollama-backed sessions run (an Ollama name, not a "
+        "Claude one); unset takes the first model `ollama ls` lists. Project "
+        "`.fujimoto.yaml` model beats it.",
+        (Scope.GLOBAL,),
+        _parse_model,
+    ),
+    KeySpec(
+        "headless_permission_mode",
+        "How background (headless) sessions get permission decisions: "
+        "acceptEdits (default), auto, bypassPermissions, manual, dontAsk or "
+        "plan. Headless cannot ask mid-session.",
+        (Scope.GLOBAL,),
+        _parse_permission_mode,
     ),
     KeySpec(
         "quick_terminal",
@@ -203,6 +237,11 @@ ENV_VARS: tuple[EnvVar, ...] = (
         "Global quick-terminal toggle key (blank disables)",
     ),
     EnvVar("FUJIMOTO_LOG_DIR", "~/.fujimoto/logs", "Where --debug logs are written"),
+    EnvVar(
+        "FUJIMOTO_WINDOWS_LAUNCH",
+        "auto",
+        "Windows launch mode: auto | headless | tmux (see docs)",
+    ),
     EnvVar("XDG_CONFIG_HOME", "~/.config", "Moves the global config file"),
 )
 

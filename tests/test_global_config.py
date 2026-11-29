@@ -48,6 +48,18 @@ class TestLoad:
         self._write("model: opus\nquick_terminal: true\n")
         assert load_global_config() == GlobalConfig(model="opus", quick_terminal=True)
 
+    def test_ollama_fields(self) -> None:
+        self._write("ollama_enabled: true\nollama_model: glm-5.3-flash:cloud\n")
+        config = load_global_config()
+        assert config.ollama_enabled is True
+        assert config.ollama_model == "glm-5.3-flash:cloud"
+
+    def test_ollama_defaults_are_off_and_unset(self) -> None:
+        self._write("")
+        config = load_global_config()
+        assert config.ollama_enabled is False
+        assert config.ollama_model is None
+
     @pytest.mark.parametrize(
         ("text", "expected"),
         [("page_step: 25%\n", "25%"), ("page_step: 8\n", "8")],

@@ -34,7 +34,11 @@ session:
   `LaunchOptionsDialog` names the default in `#lo-model` (not in the input), and
   the session-menu label appends it; `_default_model_for` falls back to the
   project root for a worktree that doesn't exist yet. Logged as
-  `launch_options.model`.
+  `launch_options.model`. When `ollama_enabled` is set, `with_default_model`
+  adds nothing: the default model rides the ollama launcher instead
+  (`provider.command_prefix` supplies the wrapper and the model — see
+  `provider.md`), and `launch_options.model` logs `source="ollama"`. A
+  claude-side `--model` in the session's options still wins for claude.
 - `project_default(working_dir)` reads `.fujimoto.yaml` from
   `get_main_worktree_root(working_dir)`, so a worktree and a direct session
   find the same file; any `GitError`/`ConfigError` contributes `()` (a
