@@ -411,10 +411,12 @@ things for it:
   fujimoto tells cmux to restore the pane by running
   `fujimoto --attach <session>`. When cmux brings the pane back, that
   reattaches to the session if it is still running in tmux. If the session
-  has gone (after a reboot, or whatever took tmux down), it relaunches the
-  session on its Claude conversation, as resuming it from the recovered list
-  would. A session you stopped or parked yourself isn't relaunched; that pane
-  opens the home screen instead.
+  has gone (after a reboot, or whatever took tmux down), the pane asks
+  `Resume its Claude conversation (…) here? [Y/n]`. Enter resumes the session
+  on its Claude conversation, as resuming it from the recovered list would;
+  `n` opens the home screen. Nothing starts until you answer, so a restore of
+  many panes doesn't start many Claude sessions at once. A session you
+  stopped or parked yourself isn't offered; that pane opens the home screen.
 
 cmux runs a third-party restore command automatically only after you approve
 it once. You can review the pane's restore command from cmux (the pane's

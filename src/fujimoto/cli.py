@@ -7953,6 +7953,36 @@ def _attach_target(name: str) -> tuple[LaunchTarget | None, bool]:
     return _relaunch_target(name), False
 
 
+def _confirm_relaunch(target: LaunchTarget) -> bool:
+    """Ask before relaunching a session whose process has gone.
+
+    A terminal that restores every pane after a crash or reboot would
+    otherwise start a claude in all of them at once, which may be what
+    brought the machine down. Each pane waits for its own answer instead.
+    Enter means yes. With no terminal to ask in, nothing is started.
+    """
+    name = target.tmux_name
+    conversation = (target.resume_session_id or "")[:8]
+    if not sys.stdin.isatty():
+        debug.log("attach.relaunch_prompt", session=debug.rv(name), answer="no-tty")
+        return False
+    print(
+        f"fujimoto: {name} isn't running; its tmux session has gone "
+        "(a crash or reboot?)."
+    )
+    try:
+        answer = input(f"Resume its Claude conversation ({conversation}) here? [Y/n] ")
+    except EOFError:
+        answer = "n"
+    resume = answer.strip().lower() in ("", "y", "yes")
+    debug.log(
+        "attach.relaunch_prompt",
+        session=debug.rv(name),
+        answer="yes" if resume else "no",
+    )
+    return resume
+
+
 def _relaunch_target(name: str) -> LaunchTarget | None:
     """A target that resumes recovered session `name` under the same name."""
     record = session_state.load_state().get(name)
@@ -9320,6 +9350,9 @@ def main() -> None:
         reattach = False
         if args.attach:
             initial_target, reattach = _attach_target(args.attach)
+            if initial_target is not None and not reattach:
+                if not _confirm_relaunch(initial_target):
+                    initial_target = None
         if args.command in ("new", "resume", "chat"):
             prepare = {
                 "new": _prepare_new_session,

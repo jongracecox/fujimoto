@@ -28,7 +28,7 @@ an attach.
   Every outcome is logged (`cmux.resume_set result=not-cmux|unavailable|set|failed`,
   `cmux.resume_clear rc=`, `cmux.cli_failed`).
 
-After a reboot, tmux and every session in it are gone. The restored pane still runs `fujimoto --attach <tmux>`, which then relaunches a `RECOVERED` session on its conversation rather than showing the home screen (`_attach_target` in `cli.md`). After a crash of cmux alone, tmux survives and the same command just reattaches.
+After a reboot, tmux and every session in it are gone. The restored pane still runs `fujimoto --attach <tmux>`, which then asks whether to relaunch a `RECOVERED` session on its conversation (Enter = yes; `n` = home screen) rather than starting it unasked (`_attach_target` in `cli.md`). After a crash of cmux alone, tmux survives and the same command just reattaches.
 
 Why the binding has this shape is in design-decisions ("cmux restore through
 `fujimoto --attach`"). To restore without asking, cmux still needs the user to
