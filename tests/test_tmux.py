@@ -11,6 +11,7 @@ import pytest
 from fujimoto import tmux
 from fujimoto.tmux import (
     LOOP_PID_OPTION,
+    LOOP_REGISTRY_PREFIX,
     PENDING_ACTION_OPTION,
     PENDING_RESTART,
     current_session,
@@ -603,42 +604,10 @@ def _proc(stdout: str = "", rc: int = 0) -> MagicMock:
 
 
 class TestAttachSession:
-    def test_marks_attaches_and_unmarks(self) -> None:
+    def _attach(self, legacy_mark: str) -> list[list[str]]:
         def run(cmd: list[str], **kw: object) -> MagicMock:
             if cmd[1] == "show-options":
-                return _proc("4242\n")
-            return _proc()
-
-        with (
-            patch("fujimoto.tmux.os.getpid", return_value=4242),
-            patch("fujimoto.tmux._refresh_session_config") as refresh,
-            patch("fujimoto.tmux.subprocess.run", side_effect=run) as mock_run,
-        ):
-            attach_session("proj/test")
-        refresh.assert_called_once_with("proj/test")
-        cmds = [c.args[0] for c in mock_run.call_args_list]
-        assert cmds[0] == [
-            "tmux",
-            "set-option",
-            "-t",
-            "proj/test",
-            LOOP_PID_OPTION,
-            "4242",
-        ]
-        assert cmds[1] == ["tmux", "attach-session", "-t", "proj/test"]
-        assert cmds[-1] == [
-            "tmux",
-            "set-option",
-            "-t",
-            "proj/test",
-            "-u",
-            LOOP_PID_OPTION,
-        ]
-
-    def test_leaves_another_loops_mark(self) -> None:
-        def run(cmd: list[str], **kw: object) -> MagicMock:
-            if cmd[1] == "show-options":
-                return _proc("9999\n")  # a second loop attached meanwhile
+                return _proc(legacy_mark)
             return _proc()
 
         with (
@@ -647,7 +616,31 @@ class TestAttachSession:
             patch("fujimoto.tmux.subprocess.run", side_effect=run) as mock_run,
         ):
             attach_session("proj/test")
-        assert not any("-u" in c.args[0] for c in mock_run.call_args_list)
+        return [c.args[0] for c in mock_run.call_args_list]
+
+    def test_registers_attaches_and_unregisters(self) -> None:
+        cmds = self._attach("4242\n")
+        key = f"{LOOP_REGISTRY_PREFIX}4242"
+        base = ["tmux", "set-option", "-t", "proj/test"]
+        assert cmds[0] == [*base, key, "4242"]
+        assert cmds[1] == [*base, LOOP_PID_OPTION, "4242"]
+        assert cmds[2] == ["tmux", "attach-session", "-t", "proj/test"]
+        assert [*base, "-u", key] in cmds[3:]
+        assert cmds[-1] == [*base, "-u", LOOP_PID_OPTION]
+
+    def test_leaves_another_loops_legacy_mark(self) -> None:
+        cmds = self._attach("9999\n")  # a second loop attached meanwhile
+        unset = [c for c in cmds if "-u" in c]
+        assert unset == [
+            [
+                "tmux",
+                "set-option",
+                "-t",
+                "proj/test",
+                "-u",
+                f"{LOOP_REGISTRY_PREFIX}4242",
+            ]
+        ]
 
 
 class TestRefreshSessionConfig:
@@ -665,47 +658,82 @@ class TestRefreshSessionConfig:
             tmux._refresh_session_config("p/s")  # no raise
 
 
+def _options(*pids: int, legacy: int | None = None) -> str:
+    lines = [f"{LOOP_REGISTRY_PREFIX}{pid} {pid}" for pid in pids]
+    if legacy is not None:
+        lines.append(f"{LOOP_PID_OPTION} {legacy}")
+    return "\n".join(["@other_option x", *lines]) + "\n"
+
+
 class TestLoopClient:
     def _run(
-        self, mark: str | None, clients: str, ps: str
-    ) -> tuple[str | None, MagicMock]:
+        self, options: str | None, clients: str, ps: str
+    ) -> tuple[str | None, list[list[str]]]:
         def run(cmd: list[str], **kw: object) -> MagicMock:
             if cmd[:2] == ["tmux", "show-options"]:
-                return _proc(mark or "", 0 if mark is not None else 1)
+                return _proc(options or "", 0 if options is not None else 1)
             if cmd[:2] == ["tmux", "list-clients"]:
                 return _proc(clients)
             if cmd[0] == "ps":
                 return _proc(ps)
+            if cmd[:2] == ["tmux", "set-option"]:
+                return _proc()
             raise AssertionError(cmd)
 
         with patch("fujimoto.tmux.subprocess.run", side_effect=run) as mock_run:
-            return loop_client("p/s"), mock_run
+            tty = loop_client("p/s")
+        return tty, [c.args[0] for c in mock_run.call_args_list]
 
-    def test_client_whose_parent_is_the_loop(self) -> None:
+    def test_client_whose_parent_is_a_registered_loop(self) -> None:
         tty, _ = self._run(
-            "100", "201 /dev/ttys001\n202 /dev/ttys002\n", " 201  50\n 202 100\n"
+            _options(100),
+            "201 /dev/ttys001\n202 /dev/ttys002\n",
+            " 201  50\n 202 100\n 100 1\n",
         )
         assert tty == "/dev/ttys002"
 
+    def test_legacy_mark_from_an_older_loop(self) -> None:
+        tty, _ = self._run(_options(legacy=100), "202 /dev/t2\n", " 202 100\n")
+        assert tty == "/dev/t2"
+
+    def test_dead_loop_holding_the_legacy_mark(self) -> None:
+        """A second window's loop took the mark and was killed with its window."""
+        tty, cmds = self._run(
+            _options(100, 300, legacy=300),
+            "202 /dev/ttys002\n",
+            " 202 100\n 100 1\n",  # 300 is no longer running
+        )
+        assert tty == "/dev/ttys002"
+        assert [
+            "tmux",
+            "set-option",
+            "-t",
+            "p/s",
+            "-u",
+            f"{LOOP_REGISTRY_PREFIX}300",
+        ] in cmds
+
     def test_unmarked_session(self) -> None:
-        tty, mock_run = self._run(None, "", "")
+        tty, cmds = self._run(None, "", "")
         assert tty is None
-        assert mock_run.call_count == 1  # no client lookup needed
+        assert len(cmds) == 1  # no client lookup needed
 
     def test_stale_mark_with_only_a_plain_attach(self) -> None:
-        tty, _ = self._run("100", "201 /dev/ttys001\n", " 201 50\n")
+        tty, _ = self._run(_options(legacy=100), "201 /dev/ttys001\n", " 201 50\n")
         assert tty is None
 
     def test_no_clients(self) -> None:
-        tty, mock_run = self._run("100", "", "")
+        tty, _ = self._run(_options(legacy=100), "", "")
         assert tty is None
-        assert all(c.args[0][0] != "ps" for c in mock_run.call_args_list)
 
-    def test_garbage_mark(self) -> None:
-        assert self._run("abc", "", "")[0] is None
+    def test_ignores_garbage(self) -> None:
+        options = f"{LOOP_REGISTRY_PREFIX}abc 1\n{LOOP_PID_OPTION} abc\n"
+        assert self._run(options, "", "")[0] is None
 
-    def test_ignores_malformed_lines(self) -> None:
-        tty, _ = self._run("100", "junk\n201 /dev/t1\n", "oops\n201 100\n")
+    def test_quoted_values_and_malformed_lines(self) -> None:
+        tty, _ = self._run(
+            f'{LOOP_PID_OPTION} "100"\n', "junk\n201 /dev/t1\n", "oops\n201 100\n"
+        )
         assert tty == "/dev/t1"
 
 
