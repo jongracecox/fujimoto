@@ -73,11 +73,15 @@ class TestRedirectPage:
         assert match is not None
         assert match.group(1) == links.UUID_PATTERN
 
-    def test_page_closes_on_hand_off_not_on_a_timer(self) -> None:
+    def test_page_closes_when_the_user_comes_back(self) -> None:
+        """Closing on blur dismissed Chrome's "open this app?" prompt."""
         html = SITE_PAGE.read_text()
-        assert "window.close()" in html
-        assert 'addEventListener("blur"' in html
-        assert 'getElementById("done")' in html
+        script = html[html.index("<script>") :]
+        assert "window.close()" in script
+        assert 'addEventListener("focus", cameBack)' in script
+        blur = script[script.index('addEventListener("blur"') :].split("\n", 1)[0]
+        assert "close" not in blur and "finish" not in blur
+        assert 'getElementById("done")' in script
 
     def test_page_redirects_to_the_scheme(self) -> None:
         html = SITE_PAGE.read_text()
