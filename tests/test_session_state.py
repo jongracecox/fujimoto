@@ -456,3 +456,45 @@ class TestParentSession:
             json.dumps({"p/x": {"cwd": "/r", "parent_session": 3}})
         )
         assert session_state.load_state()["p/x"].parent_session is None
+
+
+class TestHeadlessFields:
+    def _open(self, **kw: object) -> None:
+        session_state.mark_open(
+            "p/bg-1", cwd=Path("/r"), project="p", session_type="worktree", **kw
+        )
+
+    def test_set_supervisor_survives_reload(self) -> None:
+        self._open()
+        session_state.set_supervisor("p/bg-1", mode="headless", supervisor_pid=4321)
+        record = session_state.load_state()["p/bg-1"]
+        assert record.mode == "headless"
+        assert record.supervisor_pid == 4321
+
+    def test_mark_open_fields_survive_reload(self) -> None:
+        self._open(mode="headless", supervisor_pid=99)
+        record = session_state.load_state()["p/bg-1"]
+        assert (record.mode, record.supervisor_pid) == ("headless", 99)
+
+    def test_reconnect_keeps_headless_fields(self) -> None:
+        self._open(mode="headless", supervisor_pid=99)
+        self._open()
+        record = session_state.load_state()["p/bg-1"]
+        assert (record.mode, record.supervisor_pid) == ("headless", 99)
+
+    def test_older_record_loads_as_tmux_pane(self, _isolate_state: Path) -> None:
+        _isolate_state.parent.mkdir(parents=True, exist_ok=True)
+        _isolate_state.write_text(json.dumps({"p/x": {"cwd": "/r"}}))
+        record = session_state.load_state()["p/x"]
+        assert (record.mode, record.supervisor_pid) == ("", None)
+
+    @pytest.mark.parametrize("bad", [0, -5, "123", True, 1.5, None])
+    def test_bad_supervisor_pid_loads_as_none(
+        self, _isolate_state: Path, bad: object
+    ) -> None:
+        _isolate_state.parent.mkdir(parents=True, exist_ok=True)
+        _isolate_state.write_text(
+            json.dumps({"p/x": {"cwd": "/r", "mode": 7, "supervisor_pid": bad}})
+        )
+        record = session_state.load_state()["p/x"]
+        assert (record.mode, record.supervisor_pid) == ("", None)

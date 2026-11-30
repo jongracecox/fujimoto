@@ -408,3 +408,27 @@ class TestLaunchMode:
         monkeypatch.setattr("fujimoto.tmux.is_tmux_installed", lambda: False)
         monkeypatch.setenv("FUJIMOTO_WINDOWS_LAUNCH", "wat?")
         assert headless.should_use_headless() is True
+
+
+class TestCliFindsHeadlessAfterReload:
+    """`connect` (no name) and `stop` find headless sessions via sessions.json."""
+
+    def test_headless_record_found_after_reload(self, isolated_home) -> None:
+        from fujimoto import cli
+
+        session_state.mark_open(
+            "proj/bg",
+            cwd=isolated_home,
+            project="proj",
+            session_type="worktree",
+            claude_session_id="abcd1234-ffff",
+        )
+        session_state.mark_open(
+            "proj/pane", cwd=isolated_home, project="proj", session_type="worktree"
+        )
+        session_state.set_supervisor("proj/bg", mode="headless", supervisor_pid=4321)
+
+        assert [n for n, _ in cli._headless_open_sessions()] == ["proj/bg"]
+        found = cli._find_headless("abcd1234")
+        assert found is not None and found[0] == "proj/bg"
+        assert cli._find_headless("proj/pane") is None

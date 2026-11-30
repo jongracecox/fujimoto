@@ -22,6 +22,13 @@ state, never an error):
   an unknown or missing value reads as `RECOVERED`, and a legacy `parked: true`
   (written before `stop_kind` existed) reads as `PARKED`, so an upgrade doesn't
   re-label something shelved on purpose as a crash.
+  **`load_state` reads each field explicitly** (it is not `SessionRecord(**raw)`),
+  so a new field must be added to the loader as well as to the dataclass and
+  its writers, or it is written to disk and silently dropped on every reload.
+  `mode` and `supervisor_pid` were once missed this way, which left headless
+  sessions invisible to `fujimoto connect` and `stop`. A wrong-typed `mode`
+  loads as `""`, and a `supervisor_pid` that is not a positive int loads as
+  `None`.
 - Keyed by **tmux session name**, so worktree, direct and ad hoc sessions are
   covered uniformly and a record outlives its worktree directory.
 - **Every writer holds `filelock.locked(_state_path())` around its
