@@ -177,6 +177,8 @@ def load_state() -> dict[str, SessionRecord]:
         kwargs["created"] = created if isinstance(created, str) else ""
         claude_args = raw.get("claude_args")
         parent = raw.get("parent_session")
+        mode = raw.get("mode")
+        supervisor_pid = raw.get("supervisor_pid")
         records[name] = SessionRecord(
             **kwargs,
             # `parked` is what a fujimoto from before recovery wrote; honour it
@@ -192,6 +194,16 @@ def load_state() -> dict[str, SessionRecord]:
                 else None
             ),
             parent_session=parent if isinstance(parent, str) and parent else None,
+            # A record from before headless sessions (or a hand-edited one)
+            # loads as a tmux pane with no supervisor.
+            mode=mode if isinstance(mode, str) else "",
+            supervisor_pid=(
+                supervisor_pid
+                if isinstance(supervisor_pid, int)
+                and not isinstance(supervisor_pid, bool)
+                and supervisor_pid > 0
+                else None
+            ),
         )
     debug.log_once(
         "session-state-load",
