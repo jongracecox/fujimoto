@@ -692,13 +692,18 @@ in the directory it ran in. It is how another agent can ask a finished session
 about its own work, in a real back-and-forth rather than a single question:
 
 ```sh
-fujimoto resume 8f0e2c1a                      # resume and attach, like the TUI
+fujimoto resume 8f0e2c1a                      # resume and attach, like the TUI, from any directory
 fujimoto resume 8f0e2c1a --detach \
   --parent 20261020-my-session-b5 \
   --prompt "Was this merged? Reply with SendMessage."
 fujimoto resume 8f0e2c1a --fork --detach      # ask in a copy, leave the original as it was
 fujimoto stop myproject/20261013-fix-flaky-test
 ```
+
+Attached `resume` needs no `cd`. Run outside a git repo, fujimoto first moves
+into the session's checkout, or its project's for a scratch chat, so the home
+screen you land on after detaching is that project's. A session outside any
+project can only be resumed with `--detach`.
 
 `--detach` starts it in the background, waits up to `--wait` seconds (default
 15) for Claude Code to register the process, and prints JSON:

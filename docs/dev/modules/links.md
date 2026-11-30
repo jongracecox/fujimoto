@@ -14,7 +14,10 @@ handler app, whose AppleScript runs `<fujimoto> open <url>`.
 cwd still exists and calls `terminal.open_terminal(cwd, [fujimoto, "resume",
 id])`. From there `resume` does what it always does: attach a running session
 (via the launch loop, so `Ctrl-A` actions work), resume a stopped one, and
-refuse a session running outside tmux, all visibly in the new window.
+refuse a session running outside tmux, all visibly in the new window. `resume`
+moves into the session's checkout itself when started outside a repo, so a
+scratch chat works too; a session outside any project fails in `open` with
+`outcome=no_checkout` before any window opens.
 
 - `UUID_PATTERN` — lowercase UUID; shared with the page (a test compares the
   two). `parse_open_target(text)` accepts a bare UUID or
@@ -37,5 +40,6 @@ refuse a session running outside tmux, all visibly in the new window.
 
 Logged events: `links.install`, `links.uninstall`, `links.run` (tool name and
 exit code of each subprocess), `links.unregister`, `cli.open` (`outcome`:
-`bad_target`, `missing`, `cwd_missing`, `terminal_failed`, `opened`),
+`bad_target`, `missing`, `cwd_missing`, `no_checkout`, `terminal_failed`,
+`opened`), `cli.resume_checkout` (`moved`),
 `cli.link`.

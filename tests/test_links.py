@@ -187,6 +187,9 @@ class TestCommands:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
         self.cwd = tmp_path / "wt"
         self.cwd.mkdir()
+        # The session's directory counts as a git checkout; the outside-a-repo
+        # cases are in test_resume_checkout.py.
+        monkeypatch.setattr("fujimoto.cli._session_checkout", lambda session: self.cwd)
         log = tmp_path / "claude" / "projects" / "-wt" / f"{SID}.jsonl"
         log.parent.mkdir(parents=True)
         entries = [
