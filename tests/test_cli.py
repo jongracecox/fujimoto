@@ -32,6 +32,7 @@ from fujimoto.paging import PageStep
 from fujimoto.cli import (
     FUJIMOTO_CLI_PROMPT,
     _attach_target,
+    _confirm_relaunch,
     _reattach_target,
     _restart_fujimoto,
     CSS,
@@ -13054,6 +13055,7 @@ class TestAttachTarget:
             patch("fujimoto.cli._check_prerequisites", return_value=[]),
             patch("fujimoto.cli._reattach_target", return_value=None),
             patch("fujimoto.cli._relaunch_target", return_value=target),
+            patch("fujimoto.cli._confirm_relaunch", return_value=True),
             patch("fujimoto.cli.SessionApp", return_value=app),
             patch.object(app, "run"),
             patch("fujimoto.cli._start_launch", return_value="p/s") as start,
@@ -13064,6 +13066,86 @@ class TestAttachTarget:
             main()
         start.assert_called_once_with(target)
         attach.assert_not_called()
+
+    def test_declined_relaunch_opens_home(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "--attach", "p/s"])
+        app = SessionApp.__new__(SessionApp)
+        app._launch_target = None
+        target = LaunchTarget("p", Path("/tmp/r"), "p/s", "direct", "conv-1")
+        with (
+            patch("fujimoto.cli._check_prerequisites", return_value=[]),
+            patch("fujimoto.cli._reattach_target", return_value=None),
+            patch("fujimoto.cli._relaunch_target", return_value=target),
+            patch("fujimoto.cli._confirm_relaunch", return_value=False),
+            patch("fujimoto.cli.SessionApp", return_value=app),
+            patch.object(app, "run") as run,
+            patch("fujimoto.cli._start_launch") as start,
+        ):
+            main()
+        start.assert_not_called()
+        run.assert_called_once()
+
+    def test_running_session_is_reattached_without_asking(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "--attach", "p/s"])
+        app = SessionApp.__new__(SessionApp)
+        app._launch_target = None
+        target = LaunchTarget("p", Path("/tmp/r"), "p/s", "direct")
+        with (
+            patch("fujimoto.cli._check_prerequisites", return_value=[]),
+            patch("fujimoto.cli._reattach_target", return_value=target),
+            patch("fujimoto.cli._confirm_relaunch") as confirm,
+            patch("fujimoto.cli.SessionApp", return_value=app),
+            patch.object(app, "run"),
+            patch("fujimoto.cli.attach_session"),
+            patch("fujimoto.cli.take_pending_action", return_value=None),
+            patch("fujimoto.cli.set_terminal_title"),
+        ):
+            main()
+        confirm.assert_not_called()
+
+
+class TestConfirmRelaunch:
+    TARGET = LaunchTarget("p", Path("/tmp/r"), "p/s", "direct", "0f76b65d-xyz")
+
+    @pytest.mark.parametrize(
+        ("answer", "expected"),
+        [("", True), ("y", True), ("YES", True), ("n", False), ("no", False)],
+    )
+    def test_answer(
+        self,
+        answer: str,
+        expected: bool,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        with (
+            patch("fujimoto.cli.sys.stdin") as stdin,
+            patch("builtins.input", return_value=answer) as ask,
+        ):
+            stdin.isatty.return_value = True
+            assert _confirm_relaunch(self.TARGET) is expected
+        assert "p/s isn't running" in capsys.readouterr().out
+        assert "(0f76b65d)" in ask.call_args.args[0]
+
+    def test_end_of_input_means_no(self) -> None:
+        with (
+            patch("fujimoto.cli.sys.stdin") as stdin,
+            patch("builtins.input", side_effect=EOFError),
+        ):
+            stdin.isatty.return_value = True
+            assert _confirm_relaunch(self.TARGET) is False
+
+    def test_no_terminal_starts_nothing(self) -> None:
+        with (
+            patch("fujimoto.cli.sys.stdin") as stdin,
+            patch("builtins.input") as ask,
+        ):
+            stdin.isatty.return_value = False
+            assert _confirm_relaunch(self.TARGET) is False
+        ask.assert_not_called()
 
 
 class TestLoadPageStep:
