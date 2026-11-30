@@ -14,6 +14,7 @@ from fujimoto.terminal import (
     _open_iterm,
     _open_linux_terminal,
     _open_terminal_app,
+    _shell_line,
     open_terminal,
 )
 
@@ -78,19 +79,73 @@ class TestFormatArgs:
         assert _format_args(["-e", "bash"], Path("/tmp/x")) == ["-e", "bash", "/tmp/x"]
 
 
+class TestShellLine:
+    def test_quotes_the_directory(self) -> None:
+        assert _shell_line(Path("/a b"), None) == "cd '/a b'"
+
+    def test_appends_the_command(self) -> None:
+        line = _shell_line(Path("/x"), ["/bin/fujimoto", "resume", "id"])
+        assert line == "cd /x && /bin/fujimoto resume id"
+
+
+class TestOpenWithCommand:
+    @patch("fujimoto.terminal.subprocess.run")
+    def test_iterm_writes_the_command(self, mock_run: object) -> None:
+        _open_iterm(Path("/tmp/x"), ["fujimoto", "resume", "id"])
+        script = mock_run.call_args[0][0][2]  # type: ignore[union-attr]
+        assert 'write text "cd /tmp/x && fujimoto resume id"' in script
+
+    @patch("fujimoto.terminal.subprocess.run")
+    def test_terminal_app_uses_do_script(self, mock_run: object) -> None:
+        _open_terminal_app(Path("/tmp/x"), ["fujimoto", "resume", "id"])
+        cmd = mock_run.call_args[0][0]  # type: ignore[union-attr]
+        assert cmd[0] == "osascript"
+        assert 'do script "cd /tmp/x && fujimoto resume id"' in cmd[2]
+
+
+def _set_terminal(config_root: Path, value: str) -> None:
+    path = config_root / "fujimoto" / "config.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value)
+
+
 class TestOpenTerminalMacOS:
     @patch("fujimoto.terminal.sys.platform", "darwin")
     @patch("fujimoto.terminal.subprocess.run")
     @patch("fujimoto.terminal._has_iterm", return_value=True)
-    def test_uses_iterm_when_available(self, _has: object, mock_run: object) -> None:
+    def test_defaults_to_terminal_app(self, _has: object, mock_run: object) -> None:
         open_terminal(Path("/tmp/test"))
-        args = mock_run.call_args  # type: ignore[union-attr]
-        assert args[0][0][0] == "osascript"
+        mock_run.assert_called_once_with(  # type: ignore[union-attr]
+            ["open", "-a", "Terminal", "/tmp/test"], check=True
+        )
 
     @patch("fujimoto.terminal.sys.platform", "darwin")
     @patch("fujimoto.terminal.subprocess.run")
+    @patch("fujimoto.terminal._has_iterm", return_value=True)
+    def test_uses_iterm_when_configured(
+        self, _has: object, mock_run: object, _isolated_global_config: Path
+    ) -> None:
+        _set_terminal(_isolated_global_config, "terminal: iterm2\n")
+        open_terminal(Path("/tmp/test"))
+        args = mock_run.call_args  # type: ignore[union-attr]
+        assert args[0][0][0] == "osascript"
+        assert "iTerm" in args[0][0][2]
+
+    @patch("fujimoto.terminal.sys.platform", "darwin")
     @patch("fujimoto.terminal._has_iterm", return_value=False)
-    def test_falls_back_to_terminal_app(self, _has: object, mock_run: object) -> None:
+    def test_configured_iterm_missing_raises(
+        self, _has: object, _isolated_global_config: Path
+    ) -> None:
+        _set_terminal(_isolated_global_config, "terminal: iterm2\n")
+        with pytest.raises(OSError, match="iTerm2 is not installed"):
+            open_terminal(Path("/tmp/test"))
+
+    @patch("fujimoto.terminal.sys.platform", "darwin")
+    @patch("fujimoto.terminal.subprocess.run")
+    def test_unreadable_config_falls_back_to_terminal_app(
+        self, mock_run: object, _isolated_global_config: Path
+    ) -> None:
+        _set_terminal(_isolated_global_config, "terminal: kitty\n")
         open_terminal(Path("/tmp/test"))
         mock_run.assert_called_once_with(  # type: ignore[union-attr]
             ["open", "-a", "Terminal", "/tmp/test"], check=True
@@ -162,6 +217,11 @@ class TestOpenTerminalDispatch:
     def test_linux_dispatches_to_linux_handler(self, mock_handler: object) -> None:
         open_terminal(Path("/tmp/x"))
         mock_handler.assert_called_once_with(Path("/tmp/x"))  # type: ignore[union-attr]
+
+    @patch("fujimoto.terminal.sys.platform", "linux")
+    def test_linux_rejects_a_command(self) -> None:
+        with pytest.raises(OSError, match="macOS-only"):
+            open_terminal(Path("/tmp/x"), ["fujimoto"])
 
     @patch("fujimoto.terminal.sys.platform", "win32")
     def test_unsupported_platform_raises(self) -> None:

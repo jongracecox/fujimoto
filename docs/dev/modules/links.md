@@ -1,0 +1,41 @@
+# `links.py`, `site/open/`
+
+Session links: an https link that opens one session on a Mac.
+
+**The chain.** `fujimoto link url SESSION` prints
+`REDIRECT_BASE#<uuid>` (`https://jongracecox.github.io/fujimoto/open/#<uuid>`).
+That page, `site/open/index.html`, is published by `.github/workflows/pages.yml`
+on pushes to `main` that touch `site/`. Its script checks the fragment against
+`UUID_PATTERN` and sets `location.href` to `fujimoto://session/<uuid>`; it
+also shows a copyable `fujimoto resume <uuid>` and an "Open in fujimoto" button
+for when the redirect does nothing. macOS hands the `fujimoto://` URL to the
+handler app, whose AppleScript runs `<fujimoto> open <url>`.
+`_run_open_command` (cli.py) parses it, resolves the transcript, checks the
+cwd still exists and calls `terminal.open_terminal(cwd, [fujimoto, "resume",
+id])`. From there `resume` does what it always does: attach a running session
+(via the launch loop, so `Ctrl-A` actions work), resume a stopped one, and
+refuse a session running outside tmux, all visibly in the new window.
+
+- `UUID_PATTERN` — lowercase UUID; shared with the page (a test compares the
+  two). `parse_open_target(text)` accepts a bare UUID or
+  `fujimoto://session/<uuid>[/]` and nothing else: no prefix (it could later
+  match a different session), no query string, no other path.
+- `session_url(id)`, `markdown_link(label, url)` (escapes `[`, `]`, `\`).
+- `handler_script(exe)` — `on open location` runs `do shell script` with the
+  absolute fujimoto path (`do shell script` has a minimal PATH) and turns a
+  non-zero exit into a notification carrying fujimoto's stderr. `on run`
+  explains the app if double-clicked.
+- `install_handler(exe=None)` — `~/Applications/Fujimoto Link.app`: unregister
+  and delete any old copy, `osacompile`, set `CFBundleIdentifier`
+  (`BUNDLE_ID`), `CFBundleURLTypes` (`fujimoto`) and `LSUIElement` in
+  Info.plist with `plistlib`, re-sign ad hoc (`codesign --force --deep -s -`),
+  register with `lsregister -f -R`. `_executable()` prefers the running
+  `fujimoto` (argv[0]) over `PATH`, so a `uv run` checkout installs a handler
+  for itself. Reinstall after moving the fujimoto install.
+- `uninstall_handler()` — `lsregister -u`, then delete. macOS-only, like
+  install (`LinkError` elsewhere).
+
+Logged events: `links.install`, `links.uninstall`, `links.run` (tool name and
+exit code of each subprocess), `links.unregister`, `cli.open` (`outcome`:
+`bad_target`, `missing`, `cwd_missing`, `terminal_failed`, `opened`),
+`cli.link`.

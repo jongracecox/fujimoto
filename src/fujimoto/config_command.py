@@ -31,6 +31,7 @@ from .config import ConfigError
 from .git import GitError, get_main_worktree_root
 from .paging import parse_page_step
 from .global_config import (
+    MAC_TERMINALS,
     GlobalConfig,
     global_config_path,
     load_global_config,
@@ -74,6 +75,13 @@ def _parse_page_step(text: str) -> object:
         return str(parse_page_step(text))
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
+
+
+def _parse_terminal(text: str) -> object:
+    value = text.strip().lower()
+    if value not in MAC_TERMINALS:
+        raise ConfigError(f"terminal must be one of {', '.join(MAC_TERMINALS)}")
+    return value
 
 
 def _parse_args(text: str) -> object:
@@ -121,6 +129,13 @@ KEYS: tuple[KeySpec, ...] = (
         "rows (50%, the default) or a row count (8).",
         (Scope.GLOBAL,),
         _parse_page_step,
+    ),
+    KeySpec(
+        "terminal",
+        "macOS app for new terminal windows and session links: terminal "
+        "(Terminal.app, the default) or iterm2.",
+        (Scope.GLOBAL,),
+        _parse_terminal,
     ),
     KeySpec(
         "claude_args",

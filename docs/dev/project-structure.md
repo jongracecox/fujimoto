@@ -6,14 +6,15 @@ src/fujimoto/
 ├── cli.py        # Textual TUI app, entry point (main()), all UI screens and event handlers
 ├── config.py     # Environment variable loading, path construction, session metadata
 ├── git.py        # Git subprocess wrappers (worktree lifecycle, branch operations)
-├── terminal.py   # Open native terminal windows (iTerm2 with Terminal.app fallback)
+├── terminal.py   # Open native terminal windows (Terminal.app, or iTerm2 by config; Linux emulators)
+├── links.py      # session links: https redirect URL, `fujimoto://` parsing, macOS handler app
 ├── vscode.py     # Open directories in VS Code via the `code` CLI
 ├── tmux.py       # tmux session lifecycle (create, attach, kill, list, install)
 ├── version.py    # importlib.metadata wrapper for the running fujimoto version
 ├── version_check.py  # daily PyPI update check, dismissals, install detection, agent notice
 ├── paging.py     # PageUp/PageDown step (`page_step`) for TUI lists
 ├── settings.py   # TUI preferences (quick_terminal), stored in the global config
-├── global_config.py   # ~/.config/fujimoto/config.yaml: model, quick_terminal
+├── global_config.py   # ~/.config/fujimoto/config.yaml: model, quick_terminal, terminal
 ├── config_command.py  # `fujimoto config` list/get/set/unset (UI-free) + key registry
 ├── yaml_edit.py       # change one top-level YAML key, keeping every other line
 ├── session_state.py   # which sessions the user still considers open

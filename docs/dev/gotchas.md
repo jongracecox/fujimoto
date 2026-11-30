@@ -78,6 +78,11 @@ Things discovered during development that are easy to forget:
   works everywhere a list has focus (an `Input` types it instead).
 - **OSC escape writes during a Textual run must go to `sys.__stdout__`, not `sys.stdout`.** Textual replaces `sys.stdout` with an internal capture while the app runs, so an OSC sequence (e.g. the `set_terminal_title` iTerm2/window-title escape) written to `sys.stdout` from inside a running app — such as `_init_git_info` updating the title on project switch — never reaches the terminal. `sys.__stdout__` stays connected to the real tty, so writing there works both before and during `app.run()`. This is why the session-manager title set at `main()` (pre-run) worked but the in-app update initially did not.
 
+- **macOS won't route URLs to an app under `/tmp`.** `lsregister` records it and `lsregister -dump` lists its scheme, yet `open fujimoto://…` fails with `kLSApplicationNotFoundErr`. The same app works from `~/Applications`, which is where `fujimoto link install` puts it.
+- **Editing an `osacompile`d app's Info.plist breaks its signature.** `osacompile` signs the applet ad hoc; adding `CFBundleURLTypes` afterwards invalidates that, so sign again with `codesign --force --deep -s -` before registering.
+- **Notion only keeps `http`/`https` links.** A custom scheme typed in the editor becomes a link to a Notion page; written through the API, the link text survives and the URL is dropped. Hence the redirect page for session links.
+- **AppleScript's `do shell script` has a minimal PATH** (`/usr/bin:/bin:/usr/sbin:/sbin`). The link handler calls fujimoto by absolute path; `fujimoto open` then needs no tmux or claude, because the work happens in the new terminal window's login shell.
+
 ## Broadcast
 
 Verified with live sessions while building `fujimoto broadcast` (Claude Code

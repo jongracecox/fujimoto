@@ -178,6 +178,7 @@ Preferences that apply to every project live in
 model: opus            # default Claude model for every session
 quick_terminal: true   # the global quick-terminal binding (see below)
 page_step: 50%         # PageUp/PageDown step: share of the visible rows, or a row count
+terminal: terminal     # macOS app for new terminal windows: terminal (default) or iterm2
 broadcast:             # `fujimoto broadcast` (managed by its own commands)
   enabled: true
   signers:
@@ -393,7 +394,7 @@ first if you want the removal to stick across launches.
 
 Fujimoto runs on macOS and Linux.
 
-- **macOS**: "Open terminal → New window" uses iTerm2 if installed, otherwise Terminal.app. tmux is auto-installable via brew.
+- **macOS**: "Open terminal → New window" and [session links](#opening-a-session-from-a-link--fujimoto-link) use Terminal.app, or iTerm2 with `fujimoto config set terminal iterm2 --global`. tmux is auto-installable via brew.
 - **Linux**: "Open terminal → New window" uses `FUJIMOTO_TERMINAL` if set, otherwise auto-detects a common terminal emulator (gnome-terminal, konsole, kitty, alacritty, wezterm, foot, xfce4-terminal, tilix, terminator, xterm). `FUJIMOTO_TERMINAL` accepts a `{dir}` placeholder for the working directory; if absent, the directory is appended as the final argument. tmux must be installed manually — fujimoto will print the right command for your distro (apt-get / dnf / pacman / zypper / apk).
 
 "Open terminal → This window" instead pauses the TUI and launches your `$SHELL` as a child process with the working directory set to the session path. Running `exit` returns you to fujimoto, on the same session's action menu.
@@ -745,6 +746,35 @@ fujimoto stop myproject/20261013-fix-flaky-test
 
 A resumed session runs with its usual launch options and nobody watching. If
 it stops for a permission prompt, it waits until someone attaches.
+
+### Opening a session from a link — `fujimoto link`
+
+A session link opens one session on your Mac from a doc, a tracker or a chat
+message. If the session is running you get a terminal window attached to it;
+if it has stopped, that exact session resumes.
+
+```sh
+fujimoto link install                 # once per Mac: registers the fujimoto:// handler
+fujimoto link url 8f0e2c1a            # https://jongracecox.github.io/fujimoto/open/#<full id>
+fujimoto link url 8f0e2c1a --markdown # [session title](https://…)
+```
+
+Many tools, Notion among them, only keep `http`/`https` links, so a session
+link is an https link to a small redirect page. The page checks the id and
+hands the browser `fujimoto://session/<id>`, which the handler from `link
+install` passes to `fujimoto open`. The id sits after the `#`, so it never
+reaches the web server. The first click asks whether the browser may open
+the app; most browsers can remember the answer.
+
+Where the handler isn't installed (another computer, a phone), the page shows
+a copyable `fujimoto resume <id>` instead. The handler opens and resumes
+sessions only: it accepts one full session id, nothing else, and a link can't
+carry a prompt, a fork or claude arguments. Failures (an unknown session, a
+deleted directory) appear as a notification.
+
+The window opens in Terminal.app unless `terminal` is set to `iterm2` (see
+[Global config](#global-config-and-default-model)). `fujimoto link uninstall`
+removes the handler from `~/Applications`.
 
 ### Broadcasting to every session
 

@@ -107,6 +107,7 @@ from fujimoto.project_config import (
     load_project_config,
     write_config_template,
 )
+from fujimoto import links
 from fujimoto.terminal import open_terminal
 from fujimoto.version import get_version
 from fujimoto import version_check
@@ -7020,7 +7021,8 @@ def _prepare_new_session(
     return None
 
 
-def _chat_fail(message: str) -> NoReturn:
+def _fail(message: str) -> NoReturn:
+    """Finish the debug log, print `fujimoto: <message>` to stderr, exit 1."""
     _finish_debug_log()
     print(f"fujimoto: {message}", file=sys.stderr)
     sys.exit(1)
@@ -7036,9 +7038,9 @@ def _pick_worktree(worktrees: Iterable[Path], ref: str) -> Path:
     if len(partial) == 1:
         return partial[0]
     if not partial:
-        _chat_fail(f"no worktree matches {ref!r}")
+        _fail(f"no worktree matches {ref!r}")
     names = ", ".join(sorted(w.name for w in partial))
-    _chat_fail(f"{ref!r} matches several worktrees: {names}")
+    _fail(f"{ref!r} matches several worktrees: {names}")
 
 
 def _prepare_chat(
@@ -7058,7 +7060,7 @@ def _prepare_chat(
             project=args.project, all_projects=False, cwd=Path.cwd()
         )
     except session_query.QueryError as e:
-        _chat_fail(str(e))
+        _fail(str(e))
     project = scope.project or ""
     root = scope.root or Path.cwd()
     if args.in_scratch:
@@ -7733,6 +7735,111 @@ def _run_restart_command(args: argparse.Namespace) -> None:
     if not args.all and skipped:
         print(f"fujimoto: {RESTART_NO_LOOP.format(name=skipped[0])}", file=sys.stderr)
         sys.exit(1)
+
+
+def _run_open_command(args: argparse.Namespace) -> None:
+    """`fujimoto open TARGET`: what a session link runs on this Mac.
+
+    Deliberately narrow, since a web page can trigger it: one full session id
+    (bare, or in a `fujimoto://session/<id>` URL) and no other arguments. It
+    opens a new terminal window running `fujimoto resume <id>`, which attaches
+    to the session if it is running and resumes that exact session if it is
+    stopped. Every failure exits 1 with the reason on stderr, which the link
+    handler shows as a notification.
+    """
+    try:
+        session_id = links.parse_open_target(args.target)
+    except links.LinkError as e:
+        debug.log("cli.open", outcome="bad_target")
+        _fail(str(e))
+    try:
+        session = session_query.resolve_session(session_id)
+    except session_query.QueryError:
+        debug.log("cli.open", outcome="missing")
+        _fail(f"no session {session_id} on this machine")
+    if session.session_id != session_id:  # pragma: no cover - a full id is exact
+        _fail(f"no session {session_id} on this machine")
+    if not session.cwd.is_dir():
+        debug.log("cli.open", outcome="cwd_missing")
+        _fail(f"session {session_id} ran in {session.cwd}, which no longer exists")
+    argv0 = Path(sys.argv[0])
+    exe = str(argv0.absolute()) if argv0.name == "fujimoto" else "fujimoto"
+    try:
+        open_terminal(session.cwd, [exe, "resume", session_id])
+    except (OSError, subprocess.CalledProcessError) as e:
+        debug.log("cli.open", outcome="terminal_failed", detail=debug.rv(str(e)))
+        _fail(f"could not open a terminal: {e}")
+    debug.log("cli.open", outcome="opened", session=debug.rv(session_id))
+    print(f"Opening {session_id} in a new terminal window")
+    _finish_debug_log()
+
+
+def _run_link_command(args: argparse.Namespace) -> None:
+    """`fujimoto link install | uninstall | url SESSION [--markdown]`."""
+    action = args.link_action
+    debug.log("cli.link", action=action)
+    try:
+        if action == "install":
+            app = links.install_handler()
+            print(f"Installed the fujimoto:// link handler: {app}")
+        elif action == "uninstall":
+            app = links.uninstall_handler()
+            print(f"Removed {app}" if app else "No link handler was installed")
+        else:
+            try:
+                session = session_query.resolve_session(args.session)
+            except session_query.QueryError as e:
+                _fail(str(e))
+            url = links.session_url(session.session_id)
+            if args.markdown:
+                label = session.title or session.session_id[:8]
+                print(links.markdown_link(label, url))
+            else:
+                print(url)
+    except links.LinkError as e:
+        _fail(str(e))
+    _finish_debug_log()
+
+
+def _add_link_commands(sub: argparse._SubParsersAction) -> None:
+    """`open TARGET` and `link install | uninstall | url SESSION`."""
+    open_ = sub.add_parser(
+        "open",
+        help="Open a session from a session link in a new terminal window",
+        description=(
+            "Open one session in a new terminal window: attach to it if it is "
+            "running, resume it if it is stopped. Takes a full session id or a "
+            "fujimoto://session/<id> URL and nothing else; it is what the "
+            "link handler from `fujimoto link install` runs. The terminal app "
+            "comes from the `terminal` config key."
+        ),
+    )
+    open_.add_argument("target", help="A full session id or fujimoto://session/<id>")
+
+    link = sub.add_parser(
+        "link",
+        help="Links that open a session: make one, or install the macOS handler",
+        description=(
+            "Session links are https links to a small redirect page, so tools "
+            "that only keep web links (such as Notion) can hold them. On a Mac "
+            "with the handler installed, clicking one opens the session."
+        ),
+    )
+    actions = link.add_subparsers(dest="link_action", required=True)
+    actions.add_parser(
+        "install",
+        help="Install the fujimoto:// handler app in ~/Applications (macOS)",
+    )
+    actions.add_parser("uninstall", help="Remove the fujimoto:// handler app")
+    url = actions.add_parser("url", help="Print the link that opens a session")
+    url.add_argument(
+        "session", help="Claude session id, a unique prefix of one, or a .jsonl path"
+    )
+    url.add_argument(
+        "--markdown",
+        action="store_true",
+        help="Print a Markdown link labelled with the session's title",
+    )
 
 
 def _add_restart_commands(sub: argparse._SubParsersAction) -> None:
@@ -8889,6 +8996,7 @@ def _build_parser() -> argparse.ArgumentParser:
     _add_send_command(sub)
     _add_update_commands(sub)
     _add_restart_commands(sub)
+    _add_link_commands(sub)
     _add_mcp_command(sub)
     new = sub.add_parser(
         "new",
@@ -9045,6 +9153,12 @@ def main() -> None:
         return
     if args.command == "restart":
         _run_restart_command(args)
+        return
+    if args.command == "open":
+        _run_open_command(args)
+        return
+    if args.command == "link":
+        _run_link_command(args)
         return
     if args.command == "mcp":
         _run_mcp_command(args)
