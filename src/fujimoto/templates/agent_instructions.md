@@ -156,6 +156,18 @@ instead. A resumed session has nobody at its keyboard: if it stops at a
 permission prompt it waits there, so ask questions it can answer by reading.
 Always `stop` what you started.
 
+### Link to a session: `fujimoto link url SESSION`
+
+```sh
+fujimoto link url 8f0e2c1a              # an https link that opens the session
+fujimoto link url 8f0e2c1a --markdown   # [title](link), for a doc or tracker
+```
+
+Put this in a doc, ticket or tracker when someone should be able to get back
+to the session. On a Mac with the handler installed (`fujimoto link
+install`), a click attaches to the session or resumes it; elsewhere the page
+shows the `fujimoto resume` command to copy.
+
 ### Start a session: `fujimoto new TITLE`
 
 ```sh

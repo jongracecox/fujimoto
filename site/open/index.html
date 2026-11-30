@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Open fujimoto session</title>
+<style>
+  :root { --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --box: #f6f8fa; --accent: #0969da; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --box: #161b22; --accent: #4493f8; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 40rem; margin: 3rem auto; padding: 0 16px; }
+  h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+  p { color: var(--muted); }
+  .cmd { display: flex; gap: .5rem; align-items: stretch; flex-wrap: wrap; }
+  code { flex: 1 1 18rem; background: var(--box); padding: .6rem .8rem; border-radius: 6px;
+         font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+  button, a.button { font: inherit; padding: .5rem 1rem; border-radius: 6px; cursor: pointer;
+         border: 1px solid var(--accent); background: transparent; color: var(--accent);
+         text-decoration: none; display: inline-block; }
+  a.button.primary { background: var(--accent); color: var(--bg); margin: 0 0 1.5rem; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="ok" hidden>
+    <h1>Opening fujimoto session</h1>
+    <a id="open" class="button primary" href="#">Open in fujimoto</a>
+    <p>Nothing happened? This Mac may not have the link handler
+       (<code>fujimoto link install</code>), or you're on another device.
+       Run this where the session lives:</p>
+    <div class="cmd"><code id="cmd"></code><button id="copy" type="button">Copy</button></div>
+  </div>
+  <div id="bad" hidden>
+    <h1>Not a fujimoto session link</h1>
+    <p>The link should end in <code>#</code> and a full session id, as printed by
+       <code>fujimoto link url SESSION</code>.</p>
+  </div>
+</main>
+<script>
+  // Keep in step with links.UUID_PATTERN (a test compares them).
+  var UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+  var id = window.location.hash.slice(1);
+  if (new RegExp("^" + UUID_PATTERN + "$").test(id)) {
+    var target = "fujimoto://session/" + id;
+    var command = "fujimoto resume " + id;
+    document.getElementById("cmd").textContent = command;
+    document.getElementById("open").href = target;
+    document.getElementById("copy").addEventListener("click", function () {
+      navigator.clipboard.writeText(command).then(function () {
+        document.getElementById("copy").textContent = "Copied";
+      });
+    });
+    document.getElementById("ok").hidden = false;
+    window.location.href = target;
+  } else {
+    document.getElementById("bad").hidden = false;
+  }
+</script>
+</body>
+</html>

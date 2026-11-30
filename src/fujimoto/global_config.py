@@ -1,8 +1,8 @@
 """The user's global fujimoto config, `~/.config/fujimoto/config.yaml`.
 
 Holds preferences that apply to every project: the default Claude model, the
-quick-terminal toggle, the TUI's PageUp/PageDown step and `fujimoto
-broadcast`'s settings. `$XDG_CONFIG_HOME` moves it. Same contract as
+quick-terminal toggle, the TUI's PageUp/PageDown step, the macOS terminal app
+and `fujimoto broadcast`'s settings. `$XDG_CONFIG_HOME` moves it. Same contract as
 `.fujimoto.yaml`: optional, YAML, validated with pydantic, and a malformed file
 raises `ConfigError` so it can be shown rather than silently ignored.
 
@@ -26,6 +26,12 @@ from .paging import parse_page_step
 from .yaml_edit import update_key
 
 XDG_CONFIG_HOME_ENV = "XDG_CONFIG_HOME"
+
+
+# The macOS app `terminal.open_terminal` opens windows in.
+MacTerminal = Literal["terminal", "iterm2"]
+MAC_TERMINALS: tuple[MacTerminal, ...] = ("terminal", "iterm2")
+DEFAULT_TERMINAL: MacTerminal = "terminal"
 
 
 class SignerConfig(BaseModel):
@@ -69,6 +75,9 @@ class GlobalConfig(BaseModel):
     # How far PageUp/PageDown move in TUI lists: `50%` of the viewport or a
     # row count such as `8`. None means the default (`paging.DEFAULT`).
     page_step: str | None = None
+    # macOS app for new terminal windows (the TUI's `w`, session links).
+    # None means `DEFAULT_TERMINAL`, Terminal.app.
+    terminal: MacTerminal | None = None
     broadcast: BroadcastConfig = Field(default_factory=BroadcastConfig)
 
     @field_validator("page_step", mode="before")
@@ -112,6 +121,7 @@ def load_global_config() -> GlobalConfig:
         model=config.model is not None,
         quick_terminal=config.quick_terminal,
         page_step=config.page_step,
+        terminal=config.terminal,
     )
     return config
 
