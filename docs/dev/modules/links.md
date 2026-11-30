@@ -8,14 +8,16 @@ That page, `site/open/index.html`, is published by `.github/workflows/pages.yml`
 on pushes to `main` that touch `site/`. Its script checks the fragment against
 `UUID_PATTERN` and sets `location.href` to `fujimoto://session/<uuid>`; it
 also shows a copyable `fujimoto resume <uuid>` and an "Open in fujimoto" button
-for when the redirect does nothing. Once the page loses focus (`blur`, or
-`visibilitychange` to hidden), which happens when the handler brings a
-terminal forward, it calls `window.close()`. Never on a timer: Chrome's "open
-this app?" prompt belongs to the tab, and closing early dismisses it.
-Browsers only let a script close a tab with no other history (a link opened
-in a new tab), so where the close is refused the page adds "If the session
-opened, you can close this tab" and keeps the fallback, since losing focus
-doesn't prove the handler ran. macOS hands the `fujimoto://` URL to the
+for when the redirect does nothing. The page closes its tab when the user
+comes back to the browser after being away for at least `AWAY_MS` (2 s): it
+notes the time on `blur` (or `visibilitychange` to hidden) and calls
+`window.close()` on the next `focus` (or visible). It must never close while
+the user is away: Chrome's "open this app?" prompt takes focus from the page
+too, and the first version, which closed on `blur`, dismissed the prompt
+before it could be answered. A quick return means the prompt was cancelled,
+so the tab and its copy command stay. Browsers only let a script close a tab
+with no other history (a link opened in a new tab); where the close is
+refused, the page adds "If the session opened, you can close this tab". macOS hands the `fujimoto://` URL to the
 handler app, whose AppleScript runs `<fujimoto> open <url>`.
 `_run_open_command` (cli.py) parses it, resolves the transcript, checks the
 cwd still exists and calls `terminal.open_terminal(cwd, [fujimoto, "resume",

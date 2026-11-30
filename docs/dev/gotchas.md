@@ -86,6 +86,8 @@ Things discovered during development that are easy to forget:
 - **macOS `ps -p a,b,c` fails as a whole if one pid is invalid.** A pid above the system limit prints `process id too large` and nothing else, even for the valid pids in the list. `tmux._parent_pids` lists every process (`ps -A`) and filters instead, so one garbled tmux option can't make every loop look dead and get pruned.
 - **A tmux option set by a process can outlive it.** Closing a terminal window kills the fujimoto loop inside it before it can unset anything, so per-session loop marks must be checked against running pids, not trusted.
 
+- **Chrome's external-protocol prompt blurs the page.** "Open <app>?" takes focus like any other window, so a page can't use `blur` to tell that the app took over. Closing on `blur` dismissed the prompt; the link page closes on the user's *return* instead.
+
 ## Broadcast
 
 Verified with live sessions while building `fujimoto broadcast` (Claude Code

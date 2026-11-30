@@ -58,24 +58,34 @@
       });
     });
     document.getElementById("ok").hidden = false;
-    // Close once fujimoto has taken over: the handler brings a terminal to the
-    // front, so this page loses focus. Never on a timer, which would dismiss
-    // the browser's "open this app?" prompt before it is answered. Browsers
-    // only let a page close a tab it was opened in, so say so if it can't.
-    var finished = false;
-    function finish() {
-      if (finished) return;
-      finished = true;
+    // Close the tab when the user comes back to the browser after fujimoto
+    // took over, never while they are away: Chrome's "open this app?" prompt
+    // takes focus from the page too, and closing then dismisses the prompt.
+    // A quick return (the prompt was cancelled) leaves the tab, and the copy
+    // command, in place. Browsers only let a page close a tab it was opened
+    // in, so where the close is refused, say the tab can go.
+    var AWAY_MS = 2000;
+    var leftAt = null;
+    var closed = false;
+    function cameBack() {
+      if (leftAt === null || closed) return;
+      var away = Date.now() - leftAt;
+      leftAt = null;
+      if (away < AWAY_MS) return;
+      closed = true;
       window.close();
-      // Still here: the browser kept the tab open. Keep the fallback visible,
-      // since losing focus doesn't prove the handler ran.
       setTimeout(function () {
         document.getElementById("done").hidden = false;
       }, 300);
     }
-    window.addEventListener("blur", function () { setTimeout(finish, 500); });
+    window.addEventListener("blur", function () { leftAt = Date.now(); });
+    window.addEventListener("focus", cameBack);
     document.addEventListener("visibilitychange", function () {
-      if (document.hidden) finish();
+      if (document.hidden) {
+        if (leftAt === null) leftAt = Date.now();
+      } else {
+        cameBack();
+      }
     });
     window.location.href = target;
   } else {

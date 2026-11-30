@@ -770,8 +770,9 @@ link is an https link to a small redirect page. The page checks the id and
 hands the browser `fujimoto://session/<id>`, which the handler from `link
 install` passes to `fujimoto open`. The id sits after the `#`, so it never
 reaches the web server. The first click asks whether the browser may open
-the app; most browsers can remember the answer. Once the session opens, the page closes
-itself where the browser allows it.
+the app; most browsers can remember the answer. When you come back to the browser after the
+session opens, the page closes itself where the browser allows it. In Chrome,
+tick "Always allow" in the prompt once and later links open without asking.
 
 Where the handler isn't installed (another computer, a phone), the page shows
 a copyable `fujimoto resume <id>` instead. The handler opens and resumes
