@@ -73,6 +73,12 @@ class TestRedirectPage:
         assert match is not None
         assert match.group(1) == links.UUID_PATTERN
 
+    def test_page_closes_on_hand_off_not_on_a_timer(self) -> None:
+        html = SITE_PAGE.read_text()
+        assert "window.close()" in html
+        assert 'addEventListener("blur"' in html
+        assert 'getElementById("done")' in html
+
     def test_page_redirects_to_the_scheme(self) -> None:
         html = SITE_PAGE.read_text()
         assert '"fujimoto://session/" + id' in html

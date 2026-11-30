@@ -30,6 +30,7 @@
 <main>
   <div id="ok" hidden>
     <h1>Opening fujimoto session</h1>
+    <p id="done" hidden>If the session opened, you can close this tab.</p>
     <a id="open" class="button primary" href="#">Open in fujimoto</a>
     <p>Nothing happened? This Mac may not have the link handler
        (<code>fujimoto link install</code>), or you're on another device.
@@ -57,6 +58,25 @@
       });
     });
     document.getElementById("ok").hidden = false;
+    // Close once fujimoto has taken over: the handler brings a terminal to the
+    // front, so this page loses focus. Never on a timer, which would dismiss
+    // the browser's "open this app?" prompt before it is answered. Browsers
+    // only let a page close a tab it was opened in, so say so if it can't.
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      window.close();
+      // Still here: the browser kept the tab open. Keep the fallback visible,
+      // since losing focus doesn't prove the handler ran.
+      setTimeout(function () {
+        document.getElementById("done").hidden = false;
+      }, 300);
+    }
+    window.addEventListener("blur", function () { setTimeout(finish, 500); });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) finish();
+    });
     window.location.href = target;
   } else {
     document.getElementById("bad").hidden = false;
