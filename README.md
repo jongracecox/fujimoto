@@ -700,9 +700,10 @@ fujimoto resume 8f0e2c1a --fork --detach      # ask in a copy, leave the origina
 fujimoto stop myproject/20261013-fix-flaky-test
 ```
 
-Attached `resume` needs no `cd`. Run outside a git repo, fujimoto first moves
-into the session's checkout, or its project's for a scratch chat, so the home
-screen you land on after detaching is that project's. A session outside any
+Attached `resume` needs no `cd`, and the session always resumes in the
+directory it ran in. Run outside a git repo, fujimoto itself (not the session)
+starts from the session's checkout, or its project's for a scratch chat, so the
+home screen you land on after detaching is that project's. A session outside any
 project can only be resumed with `--detach`.
 
 `--detach` starts it in the background, waits up to `--wait` seconds (default
