@@ -83,6 +83,9 @@ Things discovered during development that are easy to forget:
 - **Notion only keeps `http`/`https` links.** A custom scheme typed in the editor becomes a link to a Notion page; written through the API, the link text survives and the URL is dropped. Hence the redirect page for session links.
 - **AppleScript's `do shell script` has a minimal PATH** (`/usr/bin:/bin:/usr/sbin:/sbin`). The link handler calls fujimoto by absolute path; `fujimoto open` then needs no tmux or claude, because the work happens in the new terminal window's login shell.
 
+- **macOS `ps -p a,b,c` fails as a whole if one pid is invalid.** A pid above the system limit prints `process id too large` and nothing else, even for the valid pids in the list. `tmux._parent_pids` lists every process (`ps -A`) and filters instead, so one garbled tmux option can't make every loop look dead and get pruned.
+- **A tmux option set by a process can outlive it.** Closing a terminal window kills the fujimoto loop inside it before it can unset anything, so per-session loop marks must be checked against running pids, not trusted.
+
 ## Broadcast
 
 Verified with live sessions while building `fujimoto broadcast` (Claude Code

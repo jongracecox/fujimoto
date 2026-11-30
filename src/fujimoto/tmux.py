@@ -381,6 +381,14 @@ PENDING_RESTART = "restart"
 # loop is waiting behind from one attached with plain `tmux attach`, where
 # detaching would leave the user at a shell.
 LOOP_PID_OPTION = "@fujimoto_loop_pid"
+# Each attached loop also registers under its own key, `<prefix><pid>`. One
+# shared slot breaks when a session has two loops (a session link opens a
+# second window on it): the last to attach takes the slot, and if its window
+# is closed the loop is killed before it can clear it, leaving the slot on a
+# dead pid while the first loop is still attached. Per-pid keys never
+# overwrite each other, and a dead pid is told apart by no longer running.
+# `LOOP_PID_OPTION` is still written for older fujimoto `restart` commands.
+LOOP_REGISTRY_PREFIX = "@fujimoto_attached_loop_"
 
 
 def _configure_session(name: str) -> None:
@@ -657,16 +665,22 @@ def attach_session(name: str) -> None:
     debug.log("tmux.attach", session=debug.rv(name), phase="start")
     _refresh_session_config(name)
     pid = str(os.getpid())
-    subprocess.run(
-        ["tmux", "set-option", "-t", name, LOOP_PID_OPTION, pid],
-        capture_output=True,
-    )
+    registry_key = f"{LOOP_REGISTRY_PREFIX}{pid}"
+    for option in (registry_key, LOOP_PID_OPTION):
+        subprocess.run(
+            ["tmux", "set-option", "-t", name, option, pid],
+            capture_output=True,
+        )
     result = subprocess.run(["tmux", "attach-session", "-t", name])
     debug.log(
         "tmux.attach",
         session=debug.rv(name),
         phase="returned",
         rc=result.returncode,
+    )
+    subprocess.run(
+        ["tmux", "set-option", "-t", name, "-u", registry_key],
+        capture_output=True,
     )
     # Leave the mark alone if another loop has attached since and taken it.
     if _session_option(name, LOOP_PID_OPTION) == pid:
@@ -703,11 +717,18 @@ def _session_option(name: str, option: str) -> str | None:
 
 
 def _parent_pids(pids: Sequence[int]) -> dict[int, int]:
-    """`{pid: parent pid}` for those of `pids` still running."""
-    if not pids:
+    """`{pid: parent pid}` for those of `pids` still running.
+
+    Lists every process (`ps -A`) and filters, rather than `ps -p <pids>`: on
+    macOS one pid `ps` rejects (above the pid limit, say, from a garbled
+    tmux option) fails the whole `-p` call, which would make every loop look
+    dead and get its registration pruned.
+    """
+    wanted = set(pids)
+    if not wanted:
         return {}
     result = subprocess.run(
-        ["ps", "-o", "pid=,ppid=", "-p", ",".join(str(p) for p in pids)],
+        ["ps", "-A", "-o", "pid=,ppid="],
         capture_output=True,
         text=True,
     )
@@ -715,21 +736,53 @@ def _parent_pids(pids: Sequence[int]) -> dict[int, int]:
     for line in result.stdout.splitlines():
         fields = line.split()
         if len(fields) == 2 and all(f.isdigit() for f in fields):
-            parents[int(fields[0])] = int(fields[1])
+            pid = int(fields[0])
+            if pid in wanted:
+                parents[pid] = int(fields[1])
     return parents
 
 
-def loop_client(name: str) -> str | None:
-    """The tty of the client a fujimoto loop has attached to session `name`.
+def _loop_pids(name: str) -> tuple[set[int], set[int]]:
+    """(every loop pid marked on session `name`, the registry ones among them).
 
-    The loop marks the session with its pid (`LOOP_PID_OPTION`) and runs
-    `tmux attach` as a child, so the client to detach is the one whose parent
-    is that pid. A stale mark (the loop died) or a session attached only with
-    plain `tmux attach` has no such client, and None means detaching would
-    strand the user at a shell.
+    Read from one `show-options` listing: the per-loop registry keys plus the
+    legacy single mark, which an older fujimoto loop may be the only one to set.
     """
-    mark = _session_option(name, LOOP_PID_OPTION)
-    if mark is None or not mark.isdigit():
+    result = subprocess.run(
+        ["tmux", "show-options", "-t", name],
+        capture_output=True,
+        text=True,
+    )
+    marked: set[int] = set()
+    registered: set[int] = set()
+    if result.returncode != 0:
+        return marked, registered
+    for line in result.stdout.splitlines():
+        key, _, value = line.partition(" ")
+        value = value.strip().strip('"')
+        if key.startswith(LOOP_REGISTRY_PREFIX):
+            suffix = key[len(LOOP_REGISTRY_PREFIX) :]
+            if suffix.isdigit():
+                marked.add(int(suffix))
+                registered.add(int(suffix))
+        elif key == LOOP_PID_OPTION and value.isdigit():
+            marked.add(int(value))
+    return marked, registered
+
+
+def loop_client(name: str) -> str | None:
+    """The tty of a client a fujimoto loop has attached to session `name`.
+
+    Each loop marks the session with its pid and runs `tmux attach` as a
+    child, so the client to detach is one whose parent is a marked pid. A
+    session attached only with plain `tmux attach` has no such client, and
+    None means detaching would strand the user at a shell. With several
+    loops attached, the first such client listed is returned. Registry keys
+    of loops that are no longer running (killed with their window) are
+    removed on the way.
+    """
+    pids, registered = _loop_pids(name)
+    if not pids:
         debug.log("tmux.loop_client", session=debug.rv(name), result="unmarked")
         return None
     result = subprocess.run(
@@ -742,16 +795,31 @@ def loop_client(name: str) -> str | None:
         pid, _, tty = line.partition(" ")
         if pid.isdigit() and tty:
             clients[int(pid)] = tty
-    parents = _parent_pids(list(clients))
+    # One `ps` for both: client parents, and which marked loops still run.
+    running = _parent_pids([*clients, *registered])
+    stale = registered - running.keys()
+    for pid in stale:
+        subprocess.run(
+            ["tmux", "set-option", "-t", name, "-u", f"{LOOP_REGISTRY_PREFIX}{pid}"],
+            capture_output=True,
+        )
     for pid, tty in clients.items():
-        if parents.get(pid) == int(mark):
-            debug.log("tmux.loop_client", session=debug.rv(name), result="found")
+        if running.get(pid) in pids:
+            debug.log(
+                "tmux.loop_client",
+                session=debug.rv(name),
+                result="found",
+                loops=len(pids),
+                pruned=len(stale),
+            )
             return tty
     debug.log(
         "tmux.loop_client",
         session=debug.rv(name),
         result="no-client",
         clients=len(clients),
+        loops=len(pids),
+        pruned=len(stale),
     )
     return None
 
