@@ -73,6 +73,19 @@ class TestRedirectPage:
         assert match is not None
         assert match.group(1) == links.UUID_PATTERN
 
+    def test_page_closes_after_hand_off_only_if_still_focused(self) -> None:
+        """No prompt: close before the terminal (delayed by `open`) takes focus."""
+        html = SITE_PAGE.read_text()
+        script = html[html.index("<script>") :]
+        check = script[script.index("var HANDOFF_CHECK_MS") :]
+        assert "!document.hasFocus()" in check.split("window.close()")[0]
+        ms = int(re.search(r"var HANDOFF_CHECK_MS = (\d+);", script).group(1))
+        assert ms / 1000 < links.HANDOFF_DELAY_S
+
+    def test_is_session_url(self) -> None:
+        assert links.is_session_url(f"fujimoto://session/{SID}")
+        assert not links.is_session_url(SID)
+
     def test_page_closes_when_the_user_comes_back(self) -> None:
         """Closing on blur dismissed Chrome's "open this app?" prompt."""
         html = SITE_PAGE.read_text()
@@ -224,7 +237,10 @@ class TestCommands:
         return code, out, err
 
     def test_open_runs_resume_in_a_new_window(self, monkeypatch, capsys) -> None:
-        with patch("fujimoto.cli.open_terminal") as term:
+        with (
+            patch("fujimoto.cli.open_terminal") as term,
+            patch("fujimoto.cli.time.sleep") as sleep,
+        ):
             code, out, _ = self._main(
                 monkeypatch, capsys, "open", f"fujimoto://session/{SID}"
             )
@@ -233,6 +249,17 @@ class TestCommands:
         assert directory == self.cwd
         assert command[1:] == ["resume", SID]
         assert SID in out
+        # From the handler: wait so the link page can close its tab first.
+        sleep.assert_called_once_with(links.HANDOFF_DELAY_S)
+
+    def test_open_by_id_does_not_wait(self, monkeypatch, capsys) -> None:
+        with (
+            patch("fujimoto.cli.open_terminal"),
+            patch("fujimoto.cli.time.sleep") as sleep,
+        ):
+            code, _, _ = self._main(monkeypatch, capsys, "open", SID)
+        assert code == 0
+        sleep.assert_not_called()
 
     def test_open_rejects_a_prefix(self, monkeypatch, capsys) -> None:
         with patch("fujimoto.cli.open_terminal") as term:

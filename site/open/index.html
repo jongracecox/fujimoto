@@ -88,6 +88,20 @@
       }
     });
     window.location.href = target;
+    // Close right after the hand-off if this page still has focus: then
+    // Chrome showed no "open this app?" prompt (it was always-allowed), and
+    // `fujimoto open` waits a second before its terminal takes focus. A
+    // prompt takes focus at once, and then the tab waits for the user to come
+    // back instead, so the prompt is never dismissed.
+    var HANDOFF_CHECK_MS = 300;
+    setTimeout(function () {
+      if (closed || !document.hasFocus() || document.hidden) return;
+      closed = true;
+      window.close();
+      setTimeout(function () {
+        document.getElementById("done").hidden = false;
+      }, 300);
+    }, HANDOFF_CHECK_MS);
   } else {
     document.getElementById("bad").hidden = false;
   }

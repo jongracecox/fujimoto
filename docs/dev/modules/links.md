@@ -8,7 +8,13 @@ That page, `site/open/index.html`, is published by `.github/workflows/pages.yml`
 on pushes to `main` that touch `site/`. Its script checks the fragment against
 `UUID_PATTERN` and sets `location.href` to `fujimoto://session/<uuid>`; it
 also shows a copyable `fujimoto resume <uuid>` and an "Open in fujimoto" button
-for when the redirect does nothing. The page closes its tab when the user
+for when the redirect does nothing. Right after the hand-off, the page
+waits `HANDOFF_CHECK_MS` (300 ms) and closes its tab if it still has focus:
+then Chrome showed no prompt (the site is always-allowed), and `fujimoto
+open` holds the terminal back for `links.HANDOFF_DELAY_S` (1 s) when the
+target is a `fujimoto://` URL, so nothing has taken focus yet. Measured on a
+Mac, the terminal took focus 2 to 2.6 s after the click, and the handler app
+itself never became frontmost. Otherwise the page closes its tab when the user
 comes back to the browser after being away for at least `AWAY_MS` (2 s): it
 notes the time on `blur` (or `visibilitychange` to hidden) and calls
 `window.close()` on the next `focus` (or visible). It must never close while

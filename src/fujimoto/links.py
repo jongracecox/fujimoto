@@ -31,6 +31,11 @@ SCHEME = "fujimoto"
 REDIRECT_BASE = "https://jongracecox.github.io/fujimoto/open/"
 BUNDLE_ID = "io.github.jongracecox.fujimoto.link"
 APP_NAME = "Fujimoto Link.app"
+# How long `fujimoto open` waits, when the link handler calls it, before it
+# opens a terminal. The redirect page closes its own tab if it still has focus
+# shortly after the hand-off (`HANDOFF_CHECK_MS` in site/open/index.html,
+# 300 ms); this keeps the terminal from taking focus before that check.
+HANDOFF_DELAY_S = 1.0
 LSREGISTER = Path(
     "/System/Library/Frameworks/CoreServices.framework/Frameworks/"
     "LaunchServices.framework/Support/lsregister"
@@ -64,6 +69,11 @@ def parse_open_target(text: str) -> str:
     if match:
         return match.group(1)
     raise LinkError(f"not a fujimoto session link or full session id: {text!r}")
+
+
+def is_session_url(text: str) -> bool:
+    """Whether `text` is a `fujimoto://` link (what the handler passes)."""
+    return text.strip().startswith(f"{SCHEME}://")
 
 
 def session_url(session_id: str) -> str:

@@ -10,6 +10,7 @@ import secrets
 import shlex
 import shutil
 import subprocess
+import time
 import sys
 import textwrap
 import threading
@@ -7818,6 +7819,10 @@ def _run_open_command(args: argparse.Namespace) -> None:
         _fail(_no_checkout_message(session))
     argv0 = Path(sys.argv[0])
     exe = str(argv0.absolute()) if argv0.name == "fujimoto" else "fujimoto"
+    if links.is_session_url(args.target):
+        # From the link handler: give the redirect page time to close its
+        # tab before the terminal takes focus from it.
+        time.sleep(links.HANDOFF_DELAY_S)
     try:
         open_terminal(session.cwd, [exe, "resume", session_id])
     except (OSError, subprocess.CalledProcessError) as e:
