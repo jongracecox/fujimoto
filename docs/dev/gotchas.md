@@ -171,6 +171,14 @@ back after a cmux relaunch:
   `stage=record.missing` (no restore record by the time it ran). Even when it
   works, a bare `tmux attach` comes back without the fujimoto loop, so
   detaching drops to a shell. Hence the `fujimoto --attach` binding.
+- **After a reboot, cmux drops detected tmux bindings without trying.** A
+  laptop crash (2026-11-30) left an auto-resume `tmux attach -t …` binding on
+  every fujimoto pane in the last snapshot. On relaunch cmux attempted no
+  restore and logged nothing: the bindings were simply gone, since no tmux
+  server was running. Only plain `claude` panes (`agent-hook` bindings,
+  restored as `claude --resume <id>`) kept theirs. So a reboot needs the
+  conversation relaunched, not reattached, which is what `--attach` does for
+  a `RECOVERED` session.
 - **Where to look.** `log show --predicate 'process == "cmux" AND eventMessage
   CONTAINS "Restore failed"'` gives the failing stage per pane;
   `cmux surface resume show --json --surface surface:N` shows a pane's binding

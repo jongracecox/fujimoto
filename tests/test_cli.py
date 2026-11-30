@@ -31,6 +31,7 @@ from fujimoto.global_config import global_config_path
 from fujimoto.paging import PageStep
 from fujimoto.cli import (
     FUJIMOTO_CLI_PROMPT,
+    _attach_target,
     _reattach_target,
     _restart_fujimoto,
     CSS,
@@ -12951,12 +12952,117 @@ class TestRestartLoop:
         with (
             patch("fujimoto.cli._check_prerequisites", return_value=[]),
             patch("fujimoto.cli._reattach_target", return_value=None),
+            patch("fujimoto.cli._relaunch_target", return_value=None),
             patch("fujimoto.cli.SessionApp", return_value=app),
             patch.object(app, "run") as run,
             patch("fujimoto.cli.attach_session") as attach,
         ):
             main()
         run.assert_called_once()
+        attach.assert_not_called()
+
+
+class TestAttachTarget:
+    """`--attach NAME`: reattach, relaunch a recovered session, or home."""
+
+    def _record(self, cwd: Path, **kw: object) -> session_state.SessionRecord:
+        fields: dict[str, object] = {
+            "cwd": str(cwd),
+            "project": "p",
+            "session_type": "direct",
+            "claude_session_id": "conv-1",
+        }
+        fields.update(kw)
+        return session_state.SessionRecord(**fields)  # type: ignore[arg-type]
+
+    def _target(
+        self,
+        record: session_state.SessionRecord | None,
+        *,
+        running: bool = False,
+        live_ids: tuple[str, ...] = (),
+        latest: tuple[str, ...] = (),
+    ) -> tuple[LaunchTarget | None, bool]:
+        state = {"p/s": record} if record is not None else {}
+        sessions = [MagicMock(session_id=sid) for sid in latest]
+        lives = [MagicMock(session_id=sid) for sid in live_ids]
+        with (
+            patch("fujimoto.cli.session_state.load_state", return_value=state),
+            patch("fujimoto.cli.session_exists", return_value=running),
+            patch("fujimoto.cli.get_sessions_for_path", return_value=sessions),
+            patch("fujimoto.cli.live.list_live_sessions", return_value=lives),
+        ):
+            return _attach_target("p/s")
+
+    def test_running_session_is_reattached(self, tmp_path: Path) -> None:
+        target, reattach = self._target(self._record(tmp_path), running=True)
+        assert target == LaunchTarget("p", tmp_path, "p/s", "direct")
+        assert reattach is True
+
+    def test_recovered_session_is_relaunched_on_its_conversation(
+        self, tmp_path: Path
+    ) -> None:
+        target, reattach = self._target(self._record(tmp_path))
+        assert target == LaunchTarget("p", tmp_path, "p/s", "direct", "conv-1")
+        assert reattach is False
+
+    @pytest.mark.parametrize(
+        "kind", [session_state.StopKind.STOPPED, session_state.StopKind.PARKED]
+    )
+    def test_deliberately_stopped_session_is_left_alone(
+        self, tmp_path: Path, kind: session_state.StopKind
+    ) -> None:
+        assert self._target(self._record(tmp_path, stop_kind=kind)) == (None, False)
+
+    def test_no_record_opens_home(self) -> None:
+        assert self._target(None) == (None, False)
+
+    def test_deleted_directory_opens_home(self, tmp_path: Path) -> None:
+        record = self._record(tmp_path / "gone")
+        assert self._target(record) == (None, False)
+
+    def test_worktree_without_an_id_uses_its_newest_transcript(
+        self, tmp_path: Path
+    ) -> None:
+        record = self._record(tmp_path, session_type="worktree", claude_session_id=None)
+        target, _ = self._target(record, latest=("newest", "older"))
+        assert target is not None
+        assert target.resume_session_id == "newest"
+
+    def test_shared_directory_without_an_id_is_not_guessed(
+        self, tmp_path: Path
+    ) -> None:
+        record = self._record(tmp_path, claude_session_id=None)
+        assert self._target(record, latest=("someone-else",)) == (None, False)
+
+    def test_conversation_running_elsewhere_is_not_started_twice(
+        self, tmp_path: Path
+    ) -> None:
+        assert self._target(self._record(tmp_path), live_ids=("conv-1",)) == (
+            None,
+            False,
+        )
+
+    def test_relaunch_goes_through_the_launch_path(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "--attach", "p/s"])
+        app = SessionApp.__new__(SessionApp)
+        app._launch_target = None
+        target = LaunchTarget("p", Path("/tmp/r"), "p/s", "direct", "conv-1")
+        with (
+            patch("fujimoto.cli._check_prerequisites", return_value=[]),
+            patch("fujimoto.cli._reattach_target", return_value=None),
+            patch("fujimoto.cli._relaunch_target", return_value=target),
+            patch("fujimoto.cli.SessionApp", return_value=app),
+            patch.object(app, "run"),
+            patch("fujimoto.cli._start_launch", return_value="p/s") as start,
+            patch("fujimoto.cli.attach_session") as attach,
+            patch("fujimoto.cli.take_pending_action", return_value=None),
+            patch("fujimoto.cli.set_terminal_title"),
+        ):
+            main()
+        start.assert_called_once_with(target)
         attach.assert_not_called()
 
 

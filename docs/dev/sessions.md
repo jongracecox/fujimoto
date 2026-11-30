@@ -50,6 +50,12 @@ bulk "restore" action**: restarting N claude processes is not restoring the
 terminals, panes and window arrangement that were actually lost, so it bought a
 row on the home screen without buying the user anything.
 
+The one exception is a terminal that restores those panes itself. A cmux pane
+restored after a reboot runs `fujimoto --attach <name>`, and that relaunches a
+`RECOVERED` session in that pane (see `_attach_target` in [cli.md](cli.md) and
+[modules/cmux.md](modules/cmux.md)). Each pane brings back its own session, so
+the window arrangement comes back with it.
+
 ## Session types
 
 **Worktree sessions** — isolated git worktree with its own branch:
