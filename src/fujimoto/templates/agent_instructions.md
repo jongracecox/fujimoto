@@ -7,8 +7,8 @@ answer to your question is probably in another session's history rather than
 in the code: who worked on this, what did they decide, is it really done, is
 someone doing it right now.
 
-None of these commands needs the fujimoto TUI. All of them print text by
-default and JSON with `--json`, and exit 1 on error (0 for "no matches").
+None of these commands needs the fujimoto TUI. They print text by default,
+most print JSON with `--json`, and all exit 1 on error (0 for "no matches").
 
 ## Commands
 
@@ -389,6 +389,9 @@ Each of these is a starting point. Combine the commands as the question needs.
 - **Check that something is really done.** A status says what someone
   intended. The final exchange in `log --summary` says what happened,
   including any hand-off still waiting on someone. Follow its links.
+- **Leave a way back to a session.** When you record work in a ticket, PR,
+  doc or tracker, add `link url <session> --markdown` so a reader can open
+  the session that did it with one click.
 - **Report across sessions.** `--summary --json` on each hit and collect the
   `links`: which PRs and tickets came out of which sessions.
 - **Delegate and supervise.** `new --detach --parent ...`, follow progress
