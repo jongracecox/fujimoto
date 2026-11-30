@@ -7737,6 +7737,57 @@ def _run_restart_command(args: argparse.Namespace) -> None:
         sys.exit(1)
 
 
+def _session_checkout(session: ClaudeSession) -> Path | None:
+    """A git checkout to run fujimoto's TUI from when resuming `session`.
+
+    The session's own directory if it is in a repo; else its project's main
+    checkout, which is how a chat in the project's scratch directory finds
+    one. None for a session outside any project fujimoto knows.
+    """
+    try:
+        get_repo_root(session.cwd)
+        return session.cwd
+    except GitError:
+        pass
+    locator = session_query.Locator(session_query.Scope(all_projects=True))
+    root = locator.locate(session.cwd).project_root
+    return root if root is not None and root.is_dir() else None
+
+
+def _no_checkout_message(session: ClaudeSession) -> str:
+    return (
+        f"{session.session_id} ran outside any git project ({session.cwd}), "
+        "and fujimoto's home screen needs one. Resume it with `fujimoto resume "
+        f"{session.session_id} --detach`, then attach with the command it prints"
+    )
+
+
+def _enter_session_checkout(ref: str) -> None:
+    """Let `fujimoto resume SESSION` run from any directory.
+
+    The TUI needs a git repo, and the prerequisite check looks at the current
+    directory. Inside a repo nothing changes, so the home screen after a
+    detach stays the user's own project. Anywhere else (a new terminal
+    window, a scratch chat's directory) fujimoto moves into the session's
+    checkout first, so a link or a copied command needs no `cd`.
+    """
+    try:
+        get_repo_root()
+        debug.log("cli.resume_checkout", moved=False)
+        return
+    except GitError:
+        pass
+    try:
+        session = session_query.resolve_session(ref)
+    except session_query.QueryError as e:
+        _fail(str(e))
+    checkout = _session_checkout(session)
+    debug.log("cli.resume_checkout", moved=checkout is not None)
+    if checkout is None:
+        _fail(_no_checkout_message(session))
+    os.chdir(checkout)
+
+
 def _run_open_command(args: argparse.Namespace) -> None:
     """`fujimoto open TARGET`: what a session link runs on this Mac.
 
@@ -7762,6 +7813,9 @@ def _run_open_command(args: argparse.Namespace) -> None:
     if not session.cwd.is_dir():
         debug.log("cli.open", outcome="cwd_missing")
         _fail(f"session {session_id} ran in {session.cwd}, which no longer exists")
+    if _session_checkout(session) is None:
+        debug.log("cli.open", outcome="no_checkout")
+        _fail(_no_checkout_message(session))
     argv0 = Path(sys.argv[0])
     exe = str(argv0.absolute()) if argv0.name == "fujimoto" else "fujimoto"
     try:
@@ -9182,6 +9236,9 @@ def main() -> None:
         _prepare_resume(args, claude_args)
         _finish_debug_log()
         return
+    if args.command == "resume":
+        # Before the prerequisite check, which needs the cwd to be a repo.
+        _enter_session_checkout(args.session)
 
     try:
         issues = _check_prerequisites()
