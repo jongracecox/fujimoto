@@ -409,9 +409,12 @@ things for it:
   and session list don't pile every session onto that one pane.
 - **Panes come back after cmux restarts.** While you're attached to a session,
   fujimoto tells cmux to restore the pane by running
-  `fujimoto --attach <session>`. If cmux crashes or relaunches, the pane
-  reattaches to the same session, which kept running in tmux the whole time.
-  If that session has gone, you get the home screen instead.
+  `fujimoto --attach <session>`. When cmux brings the pane back, that
+  reattaches to the session if it is still running in tmux. If the session
+  has gone (after a reboot, or whatever took tmux down), it relaunches the
+  session on its Claude conversation, as resuming it from the recovered list
+  would. A session you stopped or parked yourself isn't relaunched; that pane
+  opens the home screen instead.
 
 cmux runs a third-party restore command automatically only after you approve
 it once. You can review the pane's restore command from cmux (the pane's

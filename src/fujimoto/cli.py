@@ -7936,6 +7936,60 @@ def _reattach_target(name: str) -> LaunchTarget | None:
     return LaunchTarget(record.project, Path(record.cwd), name, record.session_type)
 
 
+def _attach_target(name: str) -> tuple[LaunchTarget | None, bool]:
+    """What `fujimoto --attach NAME` should do, and whether it is a reattach.
+
+    A running session is reattached as it is (restart, or a cmux pane
+    restored after cmux alone crashed). A session that has gone but whose
+    record still reads `RECOVERED` (open, never deliberately stopped) lost its
+    process to a crash or reboot; cmux restores the pane, so it is relaunched
+    there on its conversation, as resuming the recovered row would. Anything
+    else (no record, stopped or parked, a deleted directory, a conversation
+    already running elsewhere) gets the home screen: (None, False).
+    """
+    target = _reattach_target(name)
+    if target is not None:
+        return target, True
+    return _relaunch_target(name), False
+
+
+def _relaunch_target(name: str) -> LaunchTarget | None:
+    """A target that resumes recovered session `name` under the same name."""
+    record = session_state.load_state().get(name)
+
+    def skip(reason: str) -> None:
+        debug.log("attach.relaunch", session=debug.rv(name), result=reason)
+
+    if record is None:
+        return skip("no-record")
+    if record.stop_kind is not StopKind.RECOVERED:
+        return skip(f"stop-kind-{record.stop_kind.value}")
+    cwd = Path(record.cwd)
+    if not cwd.is_dir():
+        return skip("cwd-missing")
+    conversation = record.claude_session_id
+    via = "record"
+    if conversation is None and record.session_type == "worktree":
+        # A worktree's own directory is its own: its newest transcript is it.
+        # Elsewhere (a repo root, a chat directory) several sessions share a
+        # directory, so the newest could be another session's.
+        latest = get_sessions_for_path(cwd)
+        conversation = latest[0].session_id if latest else None
+        via = "path"
+    if conversation is None:
+        return skip("no-conversation")
+    if any(s.session_id == conversation for s in live.list_live_sessions()):
+        return skip("conversation-running")
+    debug.log(
+        "attach.relaunch",
+        session=debug.rv(name),
+        result="relaunch",
+        via=via,
+        claude_session=conversation,
+    )
+    return LaunchTarget(record.project, cwd, name, record.session_type, conversation)
+
+
 def _reattach(target: LaunchTarget) -> str:
     """Attach to an already-running session, skipping launch setup."""
     assert target.tmux_name is not None  # _reattach_target always names it
@@ -9260,11 +9314,12 @@ def main() -> None:
         # then lands on the home screen like any other session.
         initial_target: LaunchTarget | None = None
         # `--attach` is how a restarted fujimoto (see `_restart_fujimoto`)
-        # gets back into the session it was restarted from.
+        # gets back into the session it was restarted from, and how a cmux
+        # pane restored after a crash or reboot gets back into its session
+        # (relaunching it when the reboot took the process with it).
         reattach = False
         if args.attach:
-            initial_target = _reattach_target(args.attach)
-            reattach = initial_target is not None
+            initial_target, reattach = _attach_target(args.attach)
         if args.command in ("new", "resume", "chat"):
             prepare = {
                 "new": _prepare_new_session,
