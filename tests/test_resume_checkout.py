@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -159,3 +160,26 @@ def test_open_scratch_chat_runs_plain_resume(env, monkeypatch, capsys):
     directory, command = term.call_args.args
     assert directory == env["scratch"]
     assert command[1:] == ["resume", SID]
+
+
+def test_moving_fujimoto_never_moves_the_session(env, monkeypatch, capsys):
+    """fujimoto's cwd moves to the project; the session still runs where it ran."""
+    from fujimoto.cli import _enter_session_checkout, _prepare_resume
+
+    args = argparse.Namespace(
+        session=SID, fork=False, detach=False, prompt=None, parent=None, wait=0
+    )
+    with (
+        patch("fujimoto.cli.get_repo_root", side_effect=_repos(env["project"])),
+        _locate(env["project"]),
+        patch("fujimoto.session_query.live.list_live_sessions", return_value=[]),
+        patch("fujimoto.session_query.list_session_paths", return_value={}),
+        patch("fujimoto.cli._start_launch") as launch,
+    ):
+        _enter_session_checkout(SID)
+        target = _prepare_resume(args, None)
+    assert Path.cwd() == env["project"].resolve()
+    assert target is not None
+    assert target.working_dir == env["scratch"]
+    assert target.resume_session_id == SID
+    launch.assert_not_called()  # attached: the launch loop starts it from `target`
