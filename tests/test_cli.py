@@ -12365,6 +12365,56 @@ class TestResumeCommand:
         assert "could not stop proj/20261020-x: boom" in err
 
 
+class TestHelpCommand:
+    def test_prints_the_main_help(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "help"])
+        with patch("fujimoto.cli._check_prerequisites") as prereqs:
+            main()
+        prereqs.assert_not_called()
+        out = capsys.readouterr().out
+        assert "usage: fujimoto" in out
+        assert "positional arguments" in out
+
+    def test_main_help_names_the_agent_guide(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "help"])
+        with patch("fujimoto.cli._check_prerequisites"):
+            main()
+        out = capsys.readouterr().out
+        assert "fujimoto agent-instructions" in out
+
+    def test_epilog_names_the_agent_guide(self) -> None:
+        """`fujimoto --help` tells an agent where its guide lives."""
+        from fujimoto.cli import _build_parser
+
+        assert "fujimoto agent-instructions" in _build_parser().format_help()
+
+    def test_prints_one_command(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "help", "new"])
+        with patch("fujimoto.cli._check_prerequisites"):
+            main()
+        out = capsys.readouterr().out
+        assert "usage: fujimoto new" in out
+        assert "--base" in out
+
+    def test_unknown_command(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr("sys.argv", ["fujimoto", "help", "nosuch"])
+        with patch("fujimoto.cli._check_prerequisites"):
+            with pytest.raises(SystemExit) as excinfo:
+                main()
+        assert excinfo.value.code == 2
+        out, err = capsys.readouterr()
+        assert "unknown command 'nosuch'" in err
+        assert out == ""
+
+
 class TestAgentInstructions:
     def test_prints_the_bundled_guide(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

@@ -9,6 +9,8 @@ someone doing it right now.
 
 None of these commands needs the fujimoto TUI. They print text by default,
 most print JSON with `--json`, and all exit 1 on error (0 for "no matches").
+The full options of any command: `fujimoto help COMMAND` (or
+`fujimoto COMMAND --help`).
 
 ## Commands
 

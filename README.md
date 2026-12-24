@@ -628,6 +628,10 @@ in `CLAUDE.md`:
 To search, read or talk to other Claude sessions, run `fujimoto agent-instructions`.
 ```
 
+The agent guide is reachable from the standard help too: `fujimoto --help` and
+`fujimoto help` both point at it (`fujimoto help COMMAND` prints one command's
+options).
+
 ### Listing sessions from the command line
 
 `fujimoto list` shows sessions newest first: where each one ran, when it was

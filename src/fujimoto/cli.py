@@ -7607,6 +7607,28 @@ def _split_claude_args(argv: list[str]) -> tuple[list[str], tuple[str, ...] | No
     return argv[:i], tuple(argv[i + 1 :])
 
 
+def _run_help_command(
+    parser: argparse.ArgumentParser, topic: str | None
+) -> None:
+    """`fujimoto help`: the main help; `fujimoto help CMD`: one command's."""
+    if not topic:
+        print(parser.format_help(), end="")
+        return
+    sub = next(
+        (a for a in parser._actions if isinstance(a, argparse._SubParsersAction)),
+        None,
+    )
+    chosen = sub.choices.get(topic) if sub else None
+    if chosen is None:
+        print(
+            f"fujimoto: unknown command '{topic}' "
+            "(run `fujimoto help` for every command)",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    print(chosen.format_help(), end="")
+
+
 def _run_pane_command(action: str, session: str) -> None:
     """Dispatch in-session pane actions invoked via tmux key bindings."""
     debug.log("pane.command", action=action, session=debug.rv(session))
@@ -9251,7 +9273,19 @@ def _finish_debug_log() -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     """fujimoto's argument parser (also used to check the agent guide's examples)."""
-    parser = argparse.ArgumentParser(prog="fujimoto", add_help=True)
+    parser = argparse.ArgumentParser(
+        prog="fujimoto",
+        add_help=True,
+        description=(
+            "Manage Claude Code sessions in git worktrees and repositories."
+        ),
+        epilog=(
+            "AI agents: run `fujimoto agent-instructions` for a guide to the "
+            "session tools, written for agents.\n"
+            "For one command's options, run `fujimoto help COMMAND`."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     parser.add_argument(
         "-V",
         "--version",
@@ -9282,6 +9316,20 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     sub = parser.add_subparsers(dest="command")
+    help_cmd = sub.add_parser(
+        "help",
+        help="Show help: `fujimoto help` for everything, `fujimoto help CMD` for one",
+        description=(
+            "Print fujimoto's help. With a command name, print that command's "
+            "options. AI agents: `fujimoto agent-instructions` is the guide to "
+            "the session tools, written for agents."
+        ),
+    )
+    help_cmd.add_argument(
+        "topic",
+        nargs="?",
+        help="A command name, e.g. new or search",
+    )
     pane = sub.add_parser("pane", help="Per-session pane actions")
     pane.add_argument("action", choices=["vscode", "terminal"])
     pane.add_argument("--session", required=True)
@@ -9468,6 +9516,10 @@ def main() -> None:
         return
     if args.command == "agent-instructions":
         print(session_query.agent_instructions(), end="")
+        _finish_debug_log()
+        return
+    if args.command == "help":
+        _run_help_command(parser, args.topic)
         _finish_debug_log()
         return
     if args.create_config:
