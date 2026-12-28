@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# A new push to a PR cancels the run it replaces. Runs on main get a group of
+# their own, so they are never cancelled.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -20,16 +26,39 @@ jobs:
         with:
           fetch-depth: 0    # hatch-vcs needs tags to derive the version
 
+      # Skips the steps below when a PR only changes docs. Don't replace this
+      # with `on.paths` or a job-level `if`: the `test (3.x)` checks are
+      # required, and either one stops them reporting, which blocks the PR.
+      - name: Check whether the tests can be skipped
+        id: changes
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files=$(git diff --no-renames --name-only HEAD^1 HEAD)
+            if ! grep -qvE '^(docs/.*|[^/]+\.md|LICENSE)$' <<< "$files"; then
+              run=false
+              echo "Only docs changed, skipping the tests" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - uses: astral-sh/setup-uv@v10.4.0
+        if: steps.changes.outputs.run == 'true'
 
       - name: Install Python ${{ matrix.python-version }}
+        if: steps.changes.outputs.run == 'true'
         run: uv python install ${{ matrix.python-version }}
 
       - name: Install dependencies
+        if: steps.changes.outputs.run == 'true'
         run: uv sync --python ${{ matrix.python-version }}
 
       - name: Run tests
-        run: uv run --python ${{ matrix.python-version }} nox -s tests-${{ matrix.python-version }} -- --cov-report=json:coverage.json
+        if: steps.changes.outputs.run == 'true'
+        env:
+          # The faster coverage core needs Python 3.12 or later.
+          COVERAGE_CORE: ${{ matrix.python-version == '3.11' && 'ctrace' || 'sysmon' }}
+        run: uv run --python ${{ matrix.python-version }} nox -s tests-${{ matrix.python-version }} -- -n 4 --cov-report=json:coverage.json
 
       - name: Generate coverage badge
         if: github.ref == 'refs/heads/main' && matrix.python-version == '3.13'

@@ -8,6 +8,10 @@ uv run pytest
 
 Coverage is reported automatically (configured in `pyproject.toml`).
 
+Add `-n 4` to split the suite across four processes with pytest-xdist, about
+three times faster than a serial run. Tests must not depend on order or share
+state outside `tmp_path`, because each worker runs only some of them.
+
 `tests/conftest.py` points `XDG_CONFIG_HOME` at a per-test temp dir (autouse),
 so a real `~/.config/fujimoto/config.yaml` — e.g. a default `model` — can't
 leak into launch tests' expected claude arguments. Write global config in a
@@ -24,6 +28,20 @@ test through `global_config_path()`.
 To add a new Python version: append it to `PYTHON_VERSIONS` in `noxfile.py`, add the classifier to `pyproject.toml`, and add the version to the CI matrix in `.github/workflows/tests.yml`. To add a dependency-pin matrix for a new package, follow the `tests_textual` pattern: define a `*_VERSIONS` list and parametrize a session with `@nox.parametrize`.
 
 CI runs the per-Python `tests` session as a GitHub Actions matrix; the coverage badge is generated only on the 3.13 job to avoid races.
+
+### Keeping CI fast
+
+- **Tests run in parallel** (`-n 4`), with coverage's `sysmon` core on Python
+  3.12 and later.
+- **Docs-only PRs skip the test steps**, not the jobs. The `test (3.x)` checks
+  are required on `main`, so an `on.paths` filter or a job-level `if` would
+  leave them unreported and block the PR. The filter lists what is safe to skip
+  (`docs/`, top-level `*.md`, `LICENSE`), so any other path runs the tests.
+  Markdown under `src/` and the page in `site/` are both tested.
+- **A new push to a PR cancels its previous run.** Runs on `main` always finish.
+- **Selecting tests by import (as Pants does) was considered and rejected.**
+  `test_cli.py` takes about 94% of the run time and `cli.py` imports almost
+  every module, so nearly every source change would still select it.
 
 **Maximize test coverage.** Write tests for all new code — unit tests for logic, async TUI tests using Textual's `app.run_test()` pilot for UI flows. Only skip coverage for lines that are genuinely impractical to test (e.g. defensive error handlers in deeply nested async TUI paths that can't be triggered through the pilot). Use `# pragma: no cover` sparingly and only with justification.
 

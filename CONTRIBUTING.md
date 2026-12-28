@@ -56,6 +56,7 @@ See [docs/README.md](docs/README.md) for detailed architecture documentation.
 
 ```sh
 uv run pytest                  # Quick run on the active Python version
+uv run pytest -n 4             # The same, in parallel
 uv run nox                     # Full matrix: Python 3.11, 3.12, 3.13, 3.14
 uv run nox -s tests-3.14       # One Python version
 uv run nox -s tests_textual    # Pinned-dependency matrix (textual)
