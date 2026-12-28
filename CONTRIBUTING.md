@@ -79,7 +79,22 @@ Pre-commit hooks enforce:
 - **ruff** for linting and auto-formatting
 - **ty** for type checking
 
+Install the hooks once per clone with [prek](https://github.com/j178/prek)
+(`uv tool install prek`):
+
+```sh
+prek install
+```
+
 Hooks run automatically on `git commit`. If a hook fails, it may auto-fix files — re-stage and commit again.
+
+### Pull requests
+
+`main` only accepts changes through a pull request. The `main` ruleset on GitHub
+rejects direct and force pushes, and requires the `pre-commit` job and every
+`test (3.x)` job to pass before a merge. If you add, drop or rename a job in the
+test matrix, update the required checks in the ruleset too, or pull requests
+will wait for a check that never runs.
 
 ### Type Safety
 
