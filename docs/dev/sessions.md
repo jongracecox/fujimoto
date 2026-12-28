@@ -42,6 +42,7 @@ correctly for free.
 is interrupted) and differ *only* in intention, which is the only thing the
 icon has to communicate: park means "I mean to come back to this", stop means
 "done for now, may not be needed again". Nothing else keys off the difference.
+`fujimoto stop --park` and MCP `stop_session(park=true)` are the same Park.
 The latest choice wins, so stopping a parked session records `STOPPED`.
 
 Recovered sessions get a section of their own above *sessions* because they are

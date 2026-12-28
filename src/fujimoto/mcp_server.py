@@ -71,7 +71,8 @@ and to steer them.
   through fujimoto, or message a newer session.
 - If a tool fails in a way that looks like setup (signing, tmux, a stale
   version), call server_health: it says which and how to fix it.
-- start_session creates a worktree and session; stop_session ends one.
+- start_session creates a worktree and session; stop_session ends one
+  (park=true marks it as set aside to come back to).
   Confirm with the user before stopping a session or broadcasting.
 """
 
@@ -585,10 +586,11 @@ class Commands:
             argv.append(f"--prompt={prompt}")
         return self._call(argv, cwd)
 
-    def stop_session(self, session: str) -> dict[str, object]:
-        return self._call(
-            ["stop", _positional(session, "session"), "--json"], Path.home()
-        )
+    def stop_session(self, session: str, park: bool = False) -> dict[str, object]:
+        argv = ["stop", _positional(session, "session"), "--json"]
+        if park:
+            argv.append("--park")
+        return self._call(argv, Path.home())
 
     def _require_key(self) -> str:
         if not self.key:  # pragma: no cover - tools aren't registered without it
@@ -893,10 +895,12 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         )
 
     @server.tool(name="stop_session", annotations=destructive)
-    async def _stop_session(session: str) -> dict[str, object]:
+    async def _stop_session(session: str, park: bool = False) -> dict[str, object]:
         """Stop a running session (tmux name or Claude session id). Its
-        transcript and worktree stay; resume_session brings it back."""
-        return await call("stop_session", lambda: commands.stop_session(session))
+        transcript and worktree stay; resume_session brings it back.
+        park=true ends it the same way but marks it parked: set aside to
+        come back to, rather than done with for now."""
+        return await call("stop_session", lambda: commands.stop_session(session, park))
 
     if key:
 

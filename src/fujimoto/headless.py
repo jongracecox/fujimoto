@@ -338,8 +338,8 @@ def supervise(name: str) -> None:
     _write_status(name, state="exited", exit_code=exit_code)
     debug.log("headless.exited", session=debug.rv(name), exit_code=exit_code)
     # The stop op sets stop_requested, so an exit through `fujimoto stop` (or
-    # `/stop`) records STOPPED; anything else reads as recovered.
-    kind = StopKind.STOPPED if server.stop_requested.is_set() else StopKind.RECOVERED
+    # `/stop`) records the kind it asked for; anything else reads as recovered.
+    kind = server.stop_kind if server.stop_requested.is_set() else StopKind.RECOVERED
     mark_stopped(name, spec.get("claude_session_id"), kind=kind)
     server.stop_requested.set()
     server.stop()
@@ -400,7 +400,8 @@ class _ControlServer:
 
     `stop_requested` is how a `stop` op reaches `supervise` without a
     second channel: the stdin queue gets the sentinel that closes claude,
-    and the flag says why.
+    and the flag says why. `stop_kind` is whether that stop was a park: the
+    supervisor writes the record last, so it has to know.
     """
 
     def __init__(self, name: str, incoming: Queue) -> None:
@@ -409,6 +410,7 @@ class _ControlServer:
         self.token = secrets.token_hex(16)
         self.port = _free_loopback_port()
         self.stop_requested = threading.Event()
+        self.stop_kind = StopKind.STOPPED
         self._socket: socket.socket | None = None
         self._stopping = threading.Event()
 
@@ -470,6 +472,10 @@ class _ControlServer:
             self._incoming.put(interrupt_json())
             _reply(conn, {"ok": True})
         elif kind == "stop":
+            # Set before the flag, which is what `supervise` checks first.
+            self.stop_kind = (
+                StopKind.PARKED if op.get("park") is True else StopKind.STOPPED
+            )
             self.stop_requested.set()
             self._incoming.put(None)  # the stdin sentinel: claude exits
             _reply(conn, {"ok": True})
@@ -606,10 +612,13 @@ def _tool_hint(block: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def stop(name: str) -> bool:
-    """End a headless session. False when nothing is running to stop."""
+def stop(name: str, *, park: bool = False) -> bool:
+    """End a headless session. False when nothing is running to stop.
+
+    `park` makes the supervisor record it as parked rather than stopped.
+    """
     try:
-        control_request(name, {"op": "stop"})
+        control_request(name, {"op": "stop", "park": park})
     except (ConnectionError, OSError):
         return False
     return True

@@ -859,7 +859,10 @@ project can only be resumed with `--detach`.
   resumes under its own name and type rather than as a new `session-N`.
 - **`fujimoto stop`** takes a tmux session name or a Claude session id. It
   stops the process the way `Ctrl-A s` does: the session stays on the home
-  screen as stopped, ready to resume.
+  screen as stopped, ready to resume. Add `--park` to mark it parked 🅿️
+  instead, for work you mean to come back to
+  ([what the difference means](#sessions-are-remembered-across-a-restart)).
+  `--json` reports which as `stop_kind` (`stopped` or `parked`).
 
 A resumed session runs with its usual launch options and nobody watching. If
 it stops for a permission prompt, it waits until someone attaches.
@@ -1212,7 +1215,7 @@ uv tool install --force 'fujimoto[mcp]'
 | `start_session` | New worktree + session in a project | `fujimoto new --detach` |
 | `start_chat` | Chat session, no worktree | `fujimoto chat --detach` |
 | `resume_session` | Bring a stopped session back (or fork it) | `fujimoto resume --detach` |
-| `stop_session` | Stop a running session | `fujimoto stop` |
+| `stop_session` | Stop a running session; `park` marks it parked instead of stopped | `fujimoto stop` (`--park`) |
 | `send_message` | Signed message to one session *(only with a key)* | `fujimoto send` |
 | `broadcast` | Signed message to a project or everyone *(only with a key)* | `fujimoto broadcast send` |
 

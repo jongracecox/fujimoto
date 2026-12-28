@@ -345,6 +345,21 @@ class TestSupervise:
         # A stop is the user's decision, not a disappearance.
         assert record.stop_kind == session_state.StopKind.STOPPED
 
+    def test_cli_park_survives_the_supervisor_exit(
+        self, supervisor, monkeypatch, capsys
+    ) -> None:
+        """The supervisor stamps the record last, so it must know it's a park."""
+        from fujimoto import cli
+
+        name, _fake_log = supervisor
+        monkeypatch.setattr("sys.argv", ["fujimoto", "stop", name, "--park", "--json"])
+        cli.main()
+        assert json.loads(capsys.readouterr().out)["stop_kind"] == "parked"
+        # control.json goes after the supervisor's own mark_stopped.
+        _wait_until(lambda: headless.read_control(name) is None, "supervisor exit")
+        record = session_state.load_state()[name]
+        assert record.stop_kind is session_state.StopKind.PARKED
+
     def test_connect_detaches_and_leaves_it_running(self, supervisor) -> None:
         name, _fake_log = supervisor
         outcome = headless.connect(
