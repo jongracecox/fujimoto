@@ -168,8 +168,10 @@ extra in this process (the server it starts needs it, which is the point).
   stderr with a deadline): `initialize`, `notifications/initialized`,
   `tools/list`, then closes stdin and waits (terminate, then kill). Only
   the tool list is asked for, so no tool runs. Failure detail is the exit
-  code and the last stderr line (300 chars). `messaging tools` FAILs when
-  the entry has `--key` but `send_message`/`broadcast` aren't listed.
+  code and the last stderr line (300 chars). A crashing server's pipes
+  close just before its exit code can be read, so it waits up to
+  `EXIT_GRACE` for one. `messaging tools` FAILs when the entry has `--key`
+  but `send_message`/`broadcast` aren't listed.
 - Signing readiness only when the entry has `--key` (`entry_key`): setup's
   `check_setup` minus its local-process checks (`mcp package`, `tmux`), with
   `agent_keys` from `ssh-add -L` run against the entry's `SSH_AUTH_SOCK`

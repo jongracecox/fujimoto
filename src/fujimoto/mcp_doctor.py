@@ -278,6 +278,10 @@ def probe_server(
         reader.close()
 
 
+# A crashing server's pipes close just before its exit code can be read.
+EXIT_GRACE = 1.0
+
+
 class _ProbeError(Exception):
     pass
 
@@ -301,10 +305,16 @@ class _Reader:
             self.proc.stdin.write(json.dumps(message).encode() + b"\n")
             self.proc.stdin.flush()
         except (BrokenPipeError, OSError) as e:
-            raise _ProbeError(self._exited(f"closed its input ({e})")) from e
+            raise _ProbeError(
+                self._exited(f"closed its input ({e})", EXIT_GRACE)
+            ) from e
 
-    def _exited(self, what: str) -> str:
-        code = self.proc.poll()
+    def _exited(self, what: str, grace: float = 0) -> str:
+        """Describe the failure, by exit code if the server exits in `grace` s."""
+        try:
+            code = self.proc.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            code = None
         tail = _last_line(self.err)
         status = f"exited {code}" if code is not None else what
         return f"the server {status}" + (f": {tail}" if tail else "")
@@ -327,7 +337,7 @@ class _Reader:
             if remaining <= 0:
                 raise _ProbeError(self._exited("did not answer in time"))
             if self.open == 0:
-                raise _ProbeError(self._exited("closed its output"))
+                raise _ProbeError(self._exited("closed its output", EXIT_GRACE))
             for key, _ in self.sel.select(remaining):
                 chunk = os.read(key.fd, 65536)
                 if not chunk:
