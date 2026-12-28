@@ -13,3 +13,6 @@ wheels/
 coverage.xml
 .coverage
 htmlcov/
+
+# Zensical build cache
+.cache/

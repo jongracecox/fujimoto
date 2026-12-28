@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 266" role="img" aria-label="Where each session type runs. Project-root sessions and chats share the main clone. Each worktree session has its own directory and branch. Scratch chats run outside the repo.">
+<rect class="zone" x="8" y="8" width="236" height="250" rx="7"/>
+<text x="22" y="32" class="t">Main clone</text>
+<text x="22" y="50" class="c">~/git/my-app</text>
+<rect class="box" x="22" y="66" width="208" height="82" rx="7"/>
+<text x="36" y="90" class="t">Project-root session</text>
+<text x="36" y="110" class="m">Works on the branch you</text>
+<text x="36" y="127" class="m">have checked out</text>
+<rect class="box" x="22" y="160" width="208" height="82" rx="7"/>
+<text x="36" y="184" class="t">Chat session</text>
+<text x="36" y="204" class="m">Questions, not changes</text>
+<text x="36" y="221" class="m">(can also run in a worktree)</text>
+<rect class="zone" x="262" y="8" width="236" height="250" rx="7"/>
+<text x="276" y="32" class="t">Worktrees</text>
+<text x="276" y="50" class="m">one directory per task</text>
+<rect class="box strong" x="276" y="66" width="208" height="82" rx="7"/>
+<text x="290" y="90" class="t">Worktree session</text>
+<text x="290" y="110" class="c">20260309-fix-login</text>
+<text x="290" y="129" class="m">Own branch, own files</text>
+<rect class="box strong" x="276" y="160" width="208" height="82" rx="7"/>
+<text x="290" y="184" class="t">Worktree session</text>
+<text x="290" y="204" class="c">20260309-new-api</text>
+<text x="290" y="223" class="m">Own branch, own files</text>
+<rect class="zone" x="516" y="8" width="236" height="250" rx="7"/>
+<text x="530" y="32" class="t">Scratch directory</text>
+<text x="530" y="50" class="m">outside the repo</text>
+<rect class="box" x="530" y="66" width="208" height="82" rx="7"/>
+<text x="544" y="90" class="t">Chat session</text>
+<text x="544" y="110" class="m">Nowhere near your code</text>
+</svg>

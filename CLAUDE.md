@@ -28,8 +28,10 @@ Docs are part of every change, not a follow-up:
 - Something surprising that cost time → `docs/dev/gotchas.md`.
 - A new doc → add a row to the table in `docs/README.md` (path, title,
   keywords). Update the keywords when a doc's content changes.
-- User-facing behaviour → `README.md`. Developer setup and code style →
-  `CONTRIBUTING.md`.
+- User-facing behaviour → the documentation site in `site/`: the guide page
+  that introduces it and its `site/reference/` page. Read
+  `docs/dev/docs-site.md` first. `README.md` is only a pitch and quick start.
+- Developer setup and code style → `CONTRIBUTING.md`.
 - **Keep this file for agent instructions only.** It is loaded into every
   session, and Claude Code caps instruction files at 150k characters in
   total. Developer knowledge goes in `docs/`.

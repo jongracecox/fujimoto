@@ -1,6 +1,6 @@
 # `mcp_server.py`, `mcp_setup.py` and `mcp_doctor.py`
 
-User-facing docs: README, "Claude Desktop and other MCP clients". Why it is
+User-facing docs: `site/outside/desktop-apps.md`, `site/reference/mcp.md`. Why it is
 built this way: [design decisions](../design-decisions.md) ("MCP server").
 
 **`mcp_server.py`**: `fujimoto mcp [--key KEY]`, a stdio MCP server built on

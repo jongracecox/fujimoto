@@ -1,0 +1,128 @@
+# The documentation site, published to https://jongracecox.github.io/fujimoto/.
+# Preview: uv run --only-group docs zensical serve
+# How it fits together: docs/dev/docs-site.md
+
+[project]
+site_url = "https://jongracecox.github.io/fujimoto/"
+site_name = "fujimoto"
+site_description = "Mission control for every Claude Code session on your machine"
+site_author = "Jon Grace-Cox"
+repo_url = "https://github.com/jongracecox/fujimoto"
+repo_name = "jongracecox/fujimoto"
+edit_uri = "edit/main/site/"
+docs_dir = "site"        # site/open/ is the session-link redirect page: keep its path
+site_dir = "build/site"
+extra_css = ["assets/extra.css"]
+
+nav = [
+  { "Home" = "index.md" },
+  { "Start here" = [
+    { "Install" = "start/install.md" },
+    { "Your first session" = "start/first-session.md" },
+    { "Home screen tour" = "start/home-screen.md" },
+  ] },
+  { "Everyday use" = [
+    { "Choose a session type" = "everyday/session-types.md" },
+    { "Find old work" = "everyday/find-old-work.md" },
+    { "Fork and finish" = "everyday/fork-and-finish.md" },
+    { "Set up each project" = "everyday/project-setup.md" },
+    { "Link to a session" = "everyday/session-links.md" },
+  ] },
+  { "Sessions working together" = [
+    { "How sessions work together" = "together/index.md" },
+    { "Delegate and ask" = "together/delegate.md" },
+    { "Message your sessions" = "together/messaging.md" },
+  ] },
+  { "Driving from outside" = [
+    { "Ways to drive fujimoto" = "outside/index.md" },
+    { "Claude Desktop, ChatGPT and Codex" = "outside/desktop-apps.md" },
+    { "An assistant of your own" = "outside/assistant.md" },
+    { "Connect from another machine" = "outside/remote-access.md" },
+    { "Security model" = "outside/security.md" },
+  ] },
+  { "Recipes" = "recipes.md" },
+  { "Reference" = [
+    { "Reference overview" = "reference/index.md" },
+    { "Home screen" = "reference/home-screen.md" },
+    { "Session actions" = "reference/session-actions.md" },
+    { "Keyboard shortcuts" = "reference/shortcuts.md" },
+    { "Configuration" = "reference/configuration.md" },
+    { "Project setup file" = "reference/project-setup.md" },
+    { "Ollama models" = "reference/ollama.md" },
+    { "Platforms and terminals" = "reference/platforms.md" },
+    { "Starting sessions" = "reference/starting-sessions.md" },
+    { "Finding and reading sessions" = "reference/finding-sessions.md" },
+    { "Resuming, stopping and linking" = "reference/resuming-sessions.md" },
+    { "Broadcast and send" = "reference/messaging.md" },
+    { "MCP server" = "reference/mcp.md" },
+    { "Troubleshooting" = "reference/troubleshooting.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.tabs",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[project.theme.icon]
+logo = "lucide/waves"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.snippets.base_path = "site/assets/diagrams"
+pymdownx.snippets.check_paths = true
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}

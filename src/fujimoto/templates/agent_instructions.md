@@ -219,7 +219,8 @@ fujimoto config set claude_args --project -- --verbose  # a value starting with 
   clone's `.fujimoto.yaml`. To share a tool cache such as `.mypy_cache`,
   prefer cloning it in `init` with `cp -cRp` (macOS) or `cp -Rp --reflink=auto`
   (Linux). A symlink saves more disk, but overlapping runs in two worktrees can
-  give wrong results. The README compares the two.
+  give wrong results. Comparison:
+  https://jongracecox.github.io/fujimoto/reference/project-setup/
 - `model` is passed to claude as `--model` at every launch unless the
   session's launch options already set one. Project beats global. It is
   added at launch and never saved into a session's options. Without it,

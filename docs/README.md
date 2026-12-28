@@ -1,7 +1,7 @@
 # Developer documentation
 
-How fujimoto works inside, for anyone changing it. User-facing docs live in
-the [README](../README.md); setup, code style and releasing in
+How fujimoto works inside, for anyone changing it. User-facing docs live on
+the [documentation site](https://jongracecox.github.io/fujimoto/), built from `site/`; setup, code style and releasing in
 [CONTRIBUTING](../CONTRIBUTING.md).
 
 | Path | Title | Keywords |
@@ -13,6 +13,7 @@ the [README](../README.md); setup, code style and releasing in
 | [docs/dev/sessions.md](dev/sessions.md) | Sessions: status, types and naming | intent vs runtime, `stop_kind`, recovered, parked, stopped, worktree / project-root / chat / ad hoc sessions, scratch dir, chat files, naming conventions, widget ids, error types, headless sessions |
 | [docs/dev/design-decisions.md](dev/design-decisions.md) | Key design decisions | TUI loop, tmux detach, home ordering, newest-first, launch options, session records, metadata, `.fujimoto.yaml` apply, fork, resume naming, `_claude_for`, direct rows, transcript search `s`, broadcast hooks vs keystrokes, signer trust, `send` vs broadcast, MCP in-process vs subprocess, MCP agent key, ChatGPT desktop only, MCP text vs JSON output, session links via https redirect, `open` runs `resume`, resume moves into the checkout outside a repo, follow evidence, doctor raw JSON-RPC, name filter `/`, update dismissals, restart by exec, render path must not touch disk, live polling, cmux restore binding, ollama wrapper prefix, ollama opt-in, ollama default model, Windows seams |
 | [docs/dev/testing.md](dev/testing.md) | Testing | pytest, coverage, Textual pilot, `run_test`, `XDG_CONFIG_HOME`, nox matrix, textual pins, CI, parallel, `-n 4`, pytest-xdist, docs-only PRs, required checks, Pants |
+| [docs/dev/docs-site.md](dev/docs-site.md) | Documentation site | `site/`, `zensical.toml`, Zensical, GitHub Pages, `pages.yml`, `--strict`, nav, guide vs reference, diagrams, SVG, Mermaid, `extra.css`, `/open/`, README |
 | [docs/dev/diagnostic-logging.md](dev/diagnostic-logging.md) | Diagnostic logging | `--debug`, `--debug-redacted`, instrumenting features, `debug.log`, `log_once`, `rv`, `rp`, redaction, secrets, leak check |
 | [docs/dev/gotchas.md](dev/gotchas.md) | Gotchas and learnings | `.mypy_cache` sharing, widget ids `/`, `git worktree remove`, Claude log entry types, `last-prompt`, `queued_command` attachments, Shift+Enter, extended-keys, focus-events, `.venv`, redaction pitfalls, `if-shell` `;`, path encoding `.`→`-`, `kill_session`, markup vs `Content`, `asyncRewake`, hook timeout, last `--settings` wins, SSH agent approval, MCP cwd `/` and PATH, shims, id before transcript, client env `FUJIMOTO_*`, `MCPServer`, worker tokens, OSC title, `sys.__stdout__`, tmux socket path length, `ps -p` invalid pid, stale loop marks, Chrome prompt blurs the page, URL handler in `/tmp`, Info.plist re-sign, Notion http-only links, tmux server copies environment, cmux restore, Windows, `os.kill` win32, `fcntl`, `same_path`, Claude Windows path encoding |
 | [docs/dev/modules/cli.md](dev/modules/cli.md) | `cli.py` (TUI) | `SessionApp`, views, `PagingListView`, `page_step`, home screen sections, prompt line `p`, refresh `r`, session actions menu, fork flow, log viewer, log search `/` `n` `N`, raw fallback, `check_action`, footer, finish flow, open terminal, message log `b`, tmux-install screen |

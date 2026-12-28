@@ -4,8 +4,8 @@ Session links: an https link that opens one session on a Mac.
 
 **The chain.** `fujimoto link url SESSION` prints
 `REDIRECT_BASE#<uuid>` (`https://jongracecox.github.io/fujimoto/open/#<uuid>`).
-That page, `site/open/index.html`, is published by `.github/workflows/pages.yml`
-on pushes to `main` that touch `site/`. Its script checks the fragment against
+That page, `site/open/index.html`, is copied unchanged into the documentation
+site by `.github/workflows/pages.yml` (see [docs-site.md](../docs-site.md)). Its script checks the fragment against
 `UUID_PATTERN` and sets `location.href` to `fujimoto://session/<uuid>`; it
 also shows a copyable `fujimoto resume <uuid>` and an "Open in fujimoto" button
 for when the redirect does nothing. Right after the hand-off, the page

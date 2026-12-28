@@ -117,7 +117,7 @@ Verified with live sessions while building `fujimoto broadcast` (Claude Code
 - **Hooks don't run until the folder's trust dialog is accepted.**
 - **An SSH agent may remember an approval.** 1Password asked for a fingerprint
   on the first `-Y sign` and not on the second (0.11s), so a process in the
-  same session can sign until the approval lapses. Documented in the README's
+  same session can sign until the approval lapses. Documented in the site's
   security model; a hardware key with touch-per-use closes it.
 
 ## MCP server

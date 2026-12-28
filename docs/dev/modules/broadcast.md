@@ -1,6 +1,6 @@
 # `broadcast.py`
 
-User-facing docs: README, "Broadcasting to every session". Pitfalls found
+User-facing docs: `site/together/messaging.md`, `site/reference/messaging.md`. Pitfalls found
 while building it: [gotchas](../gotchas.md#broadcast).
 
 **`broadcast.py`** — `fujimoto broadcast`: one signed message to every

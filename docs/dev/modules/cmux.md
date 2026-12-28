@@ -32,7 +32,7 @@ After a reboot, tmux and every session in it are gone. The restored pane still r
 
 Why the binding has this shape is in design-decisions ("cmux restore through
 `fujimoto --attach`"). To restore without asking, cmux still needs the user to
-approve the command once. The README's cmux section describes that step.
+approve the command once. `site/reference/platforms.md` describes that step.
 
 Tests: `tests/conftest.py` unsets the pane-scoped keys for every test, so a
 test run inside a cmux pane can never rebind the developer's own pane.
