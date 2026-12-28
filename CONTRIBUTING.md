@@ -96,6 +96,9 @@ rejects direct and force pushes, and requires the `pre-commit` job and every
 test matrix, update the required checks in the ruleset too, or pull requests
 will wait for a check that never runs.
 
+History is linear: pull requests are rebase-merged. Update a branch with
+`git rebase origin/main` rather than merging `main` into it.
+
 ### Type Safety
 
 The ty type checker runs in strict mode. Key rules:
