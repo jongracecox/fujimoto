@@ -333,6 +333,55 @@ Notes:
 - fujimoto itself never creates a `.venv` — that's `uv` (or your tooling)
   running inside the worktree. Use an `init: [uv sync]` entry to set one up.
 
+#### Sharing mypy's cache between worktrees
+
+mypy writes a `.mypy_cache`, often 100–200 MB, in every worktree. There are two
+ways to avoid paying for it each time:
+
+| | Clone the newest cache (recommended) | Symlink one shared cache |
+|---|---|---|
+| Disk use | Almost none at first; grows as each worktree's cache changes, and by most of a full cache after a mypy upgrade | One cache in total |
+| First run in a new worktree | Fast once any worktree has a cache | Fast once the shared cache is filled |
+| Switching between worktrees | No effect on each other | Each run rewrites entries for files that differ |
+| Overlapping mypy runs | Safe: each worktree has its own cache | **Can give wrong results**, both false errors and missed ones, and a bad entry can persist |
+| Filesystem | Needs copy-on-write (APFS, Btrfs, XFS) to save space | Any |
+| Upkeep | Delete caches in idle worktrees now and then | Delete the shared cache if results look wrong |
+
+**Clone** copies the most recently used cache from a sibling worktree or the main
+clone. With no cache to copy, it does nothing and mypy starts cold:
+
+```yaml
+init:
+  - run: '[ -e .mypy_cache ] || { src=$(ls -td "{{ worktree_dir }}"/../*/.mypy_cache/3.* "{{ source_dir }}"/.mypy_cache/3.* 2>/dev/null | head -1); [ -z "$src" ] || cp -cRp "$(dirname "$src")" .mypy_cache; }'
+    continue_on_error: true
+```
+
+`cp -c` is the macOS copy-on-write flag; on Linux use `cp -Rp --reflink=auto`,
+which makes a full copy where the filesystem has no reflinks (ext4, for example).
+Keep `-p`: mypy rejects cache entries whose modification times changed. `du`
+reports each clone at full size even though the blocks are shared.
+
+**Symlink** suits you if you never run mypy in two worktrees at once. Agent
+sessions and commit hooks make overlaps easy to miss, and mypy takes no lock. A CI
+run with its own cache catches missed errors before merge, but not the false
+errors that block a local commit:
+
+```yaml
+init:
+  - run: '[ -e .mypy_cache ] || { mkdir -p "{{ source_dir }}/.mypy_cache" && ln -s "{{ source_dir }}/.mypy_cache" .mypy_cache; }'
+    continue_on_error: true
+```
+
+Ignore it as `.mypy_cache`, without a trailing slash: `.mypy_cache/` doesn't match
+a symlink.
+
+**`.venv` doesn't need this.** uv already installs packages as copy-on-write
+clones (macOS) or hard links (Linux) from its own cache, so an `init: [uv sync]`
+environment uses little extra disk, whatever `du` says. Keep uv's cache on the
+same filesystem as your worktrees, or it falls back to full copies. Don't symlink
+or copy a `.venv` between worktrees: its editable install and script paths point
+at the worktree it was created in.
+
 ### Window title template
 
 When a Claude session is attached, fujimoto sets the terminal window title to
