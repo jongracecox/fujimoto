@@ -36,6 +36,8 @@ Docs are part of every change, not a follow-up:
 
 ## Working rules
 
+- **Never commit or push to `main`.** Work on a branch and open a PR. GitHub
+  rejects direct pushes, and a PR merges only once CI passes.
 - **Instrument every new feature in the same change** (subprocesses, file I/O
   outside the repo, discovery and fallbacks, silent skips). How to do it,
   including redaction, is in `docs/dev/diagnostic-logging.md`.
