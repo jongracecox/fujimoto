@@ -65,6 +65,7 @@ dev = [
     "nox>=2025.5.1",
     # The `mcp` extra, so the MCP server's tests run in every dev environment.
     "mcp>=2.3,<3",
+    "pytest-xdist>=3.6",
 ]
 
 [tool.pytest.ini_options]
