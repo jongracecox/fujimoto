@@ -1,7 +1,7 @@
 # `follow.py`
 
-User-facing docs: README, "Agents as senders" (`fujimoto broadcast follow`)
-and the MCP tool table (`follow_message`). Why it is built this way:
+User-facing docs: `site/reference/messaging.md`, "Agents as senders" (`fujimoto broadcast follow`)
+and the tool table in `site/reference/mcp.md` (`follow_message`). Why it is built this way:
 [design decisions](../design-decisions.md) ("Following a message").
 
 **`follow.py`**: `fujimoto broadcast follow ID [--wait SECS] [--json]` and

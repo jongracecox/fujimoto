@@ -1,0 +1,51 @@
+/* Site palette: deep sea teal, with coral for "this is signed / this needs you". */
+:root {
+  --fj-accent: #0b6b74;
+  --fj-signal: #c2452d;
+  --fj-ink: #17292c;
+  --fj-muted: #51666a;
+  --fj-line: #9db4b7;
+  --fj-surface: #ffffff;
+  --fj-zone: #eef5f5;
+}
+[data-md-color-scheme="slate"] {
+  --fj-accent: #5cc3cc;
+  --fj-signal: #ff8f75;
+  --fj-ink: #e4eff0;
+  --fj-muted: #9fb5b8;
+  --fj-line: #4d666a;
+  --fj-surface: #18272a;
+  --fj-zone: #101c1e;
+}
+/* The theme sets these per scheme and primary colour, so match its specificity. */
+:root [data-md-color-scheme][data-md-color-primary],
+:root [data-md-color-scheme] {
+  --md-primary-fg-color: var(--fj-accent);
+  --md-typeset-a-color: var(--fj-accent);
+  --md-accent-fg-color: var(--fj-accent);
+  --md-accent-fg-color--transparent: color-mix(in srgb, var(--fj-accent) 12%, transparent);
+  --md-mermaid-node-bg-color: var(--fj-zone);
+  --md-mermaid-node-fg-color: var(--fj-accent);
+}
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary { color: var(--fj-zone); }
+
+/* Keep tool and key names whole in the first column of a table. */
+.md-typeset table:not([class]) td:first-child code { white-space: nowrap; word-break: normal; }
+
+/* Diagrams are inlined SVG, so they use the page's colours and fonts. */
+.md-typeset figure.diagram { width: 100%; max-width: none; margin: 1.6rem 0; overflow-x: auto; }
+.md-typeset figure.diagram svg { display: block; width: 100%; min-width: 620px; height: auto; margin: 0 auto; }
+.md-typeset figure.diagram figcaption { max-width: 36rem; }
+.diagram text { fill: var(--fj-ink); font: 13px var(--md-text-font-family, sans-serif); }
+.diagram .t { font-weight: 700; font-size: 14px; }
+.diagram .m { fill: var(--fj-muted); font-size: 12px; }
+.diagram .c { fill: var(--fj-accent); font: 12px var(--md-code-font-family, monospace); }
+.diagram .s { fill: var(--fj-signal); }
+.diagram .mid { text-anchor: middle; }
+.diagram .box { fill: var(--fj-surface); stroke: var(--fj-line); stroke-width: 1.25; }
+.diagram .zone { fill: var(--fj-zone); stroke: var(--fj-line); stroke-dasharray: 5 4; }
+.diagram .strong { stroke: var(--fj-accent); stroke-width: 2; }
+.diagram .arrow { fill: none; stroke: var(--fj-muted); stroke-width: 1.5; }
+.diagram .signed { stroke: var(--fj-signal); stroke-dasharray: 5 3; }
+.diagram .head { fill: var(--fj-muted); }
+.diagram .head-signed { fill: var(--fj-signal); }

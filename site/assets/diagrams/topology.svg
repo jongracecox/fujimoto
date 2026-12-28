@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" role="img" aria-label="How outside agents reach your sessions. Claude Desktop, ChatGPT and Codex use the local MCP server. Local agents and scripts use the command line. A remote assistant can use either, for example with SSH over Tailscale. Both can read, start and stop sessions; messages to a session must be signed.">
+<defs><marker id="topo-a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="head" d="M0 0L8 4L0 8z"/></marker><marker id="topo-s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="head-signed" d="M0 0L8 4L0 8z"/></marker></defs>
+<rect class="zone" x="196" y="8" width="676" height="384" rx="7"/>
+<text x="212" y="32" class="t">Your machine</text>
+<text x="20" y="32" class="t">Anywhere</text>
+<rect class="box" x="12" y="70" width="150" height="58" rx="7"/>
+<text x="87" y="95" class="t mid">You</text>
+<text x="87" y="114" class="m mid">phone, chat, voice</text>
+<rect class="box" x="12" y="310" width="150" height="58" rx="7"/>
+<text x="87" y="335" class="t mid">Remote assistant</text>
+<text x="87" y="354" class="m mid">holds its own key</text>
+<path class="arrow" d="M87 128V306" marker-end="url(#topo-a)"/>
+<text x="96" y="214" class="m">“Tell it yes”</text>
+<rect class="box" x="216" y="62" width="160" height="48" rx="7"/>
+<text x="296" y="91" class="t mid">Claude Desktop</text>
+<rect class="box" x="216" y="124" width="160" height="48" rx="7"/>
+<text x="296" y="153" class="t mid">ChatGPT, Codex</text>
+<rect class="box" x="216" y="230" width="160" height="58" rx="7"/>
+<text x="296" y="255" class="t mid">Local agent, script</text>
+<text x="296" y="274" class="m mid">or a Claude session</text>
+<rect class="box strong" x="440" y="72" width="138" height="90" rx="7"/>
+<text x="509" y="112" class="c mid">fujimoto mcp</text>
+<text x="509" y="132" class="m mid">stdio, no network</text>
+<rect class="box strong" x="440" y="226" width="138" height="146" rx="7"/>
+<text x="509" y="294" class="c mid">fujimoto</text>
+<text x="509" y="314" class="m mid">command line</text>
+<path class="arrow" d="M376 86H410L436 104" marker-end="url(#topo-a)"/>
+<path class="arrow" d="M376 148H410L436 130" marker-end="url(#topo-a)"/>
+<path class="arrow" d="M376 259H436" marker-end="url(#topo-a)"/>
+<path class="arrow" d="M162 346H436" marker-end="url(#topo-a)"/>
+<path class="arrow" d="M162 328H206V200H412L436 158" marker-end="url(#topo-a)"/>
+<text x="212" y="336" class="m">such as SSH over Tailscale</text>
+<rect class="box" x="716" y="62" width="140" height="310" rx="7"/>
+<text x="786" y="88" class="t mid">Your sessions</text>
+<rect class="box" x="730" y="108" width="112" height="60" rx="7"/>
+<text x="786" y="134" class="c mid">fix-login</text>
+<text x="786" y="153" class="m mid">busy</text>
+<rect class="box" x="730" y="192" width="112" height="60" rx="7"/>
+<text x="786" y="218" class="c mid">new-api</text>
+<text x="786" y="237" class="s mid">needs you</text>
+<rect class="box" x="730" y="276" width="112" height="60" rx="7"/>
+<text x="786" y="302" class="c mid">auth-question</text>
+<text x="786" y="321" class="m mid">idle</text>
+<path class="arrow" d="M578 100H712" marker-end="url(#topo-a)"/>
+<text x="645" y="92" class="m mid">read, start, stop</text>
+<path class="arrow signed" d="M578 140H712" marker-end="url(#topo-s)"/>
+<text x="645" y="132" class="s mid">signed message</text>
+<path class="arrow" d="M578 274H712" marker-end="url(#topo-a)"/>
+<text x="645" y="266" class="m mid">read, start, stop</text>
+<path class="arrow signed" d="M578 314H712" marker-end="url(#topo-s)"/>
+<text x="645" y="306" class="s mid">signed message</text>
+</svg>

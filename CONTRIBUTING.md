@@ -52,6 +52,18 @@ src/fujimoto/
 
 See [docs/README.md](docs/README.md) for detailed architecture documentation.
 
+## Documentation site
+
+User documentation is in `site/` and is published to
+<https://jongracecox.github.io/fujimoto/> when it reaches `main`. Preview it
+with live reload:
+
+```sh
+uv run --only-group docs zensical serve
+```
+
+See [docs/dev/docs-site.md](docs/dev/docs-site.md) for how it is organised.
+
 ## Testing
 
 ```sh
@@ -226,7 +238,7 @@ a `_build_*_items()` helper at all. The shape:
 ### Diagnostic Logging (`debug.py`)
 
 `fujimoto --debug` (or `--debug-redacted`) writes a support log to
-`~/.fujimoto/logs/` — see the Troubleshooting section of the README for what it
+`~/.fujimoto/logs/` — see [Troubleshooting](https://jongracecox.github.io/fujimoto/reference/troubleshooting/) for what it
 captures and how redaction reads.
 
 **New features must be instrumented in the same change** —

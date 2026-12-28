@@ -1,7 +1,7 @@
 # Diagnostic logging
 
 `fujimoto --debug` / `--debug-redacted` writes a support log (see
-[`modules/debug.md`](modules/debug.md), and the README's Troubleshooting section). The log's
+[`modules/debug.md`](modules/debug.md), and `site/reference/troubleshooting.md`). The log's
 value depends entirely on it staying current with the code.
 
 **Instrument new features as you add them.** A feature that isn't instrumented

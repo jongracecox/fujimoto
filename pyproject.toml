@@ -31,6 +31,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/jongracecox/fujimoto"
+Documentation = "https://jongracecox.github.io/fujimoto/"
 Issues = "https://github.com/jongracecox/fujimoto/issues"
 Repository = "https://github.com/jongracecox/fujimoto"
 
@@ -66,6 +67,10 @@ dev = [
     # The `mcp` extra, so the MCP server's tests run in every dev environment.
     "mcp>=2.3,<3",
     "pytest-xdist>=3.6",
+]
+# The documentation site. Pinned: Zensical is in beta.
+docs = [
+    "zensical==0.1.8",
 ]
 
 [tool.pytest.ini_options]
