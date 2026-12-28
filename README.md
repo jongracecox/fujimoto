@@ -36,9 +36,10 @@ CLI to find the right session, pass along my answer, and check what happened.
 I can do the same from the ChatGPT desktop app without opening Claude Code.
 
 If all I've got is an old Jira ticket number, I'll ask Claude which session
-worked on PROJ-123 and what we decided.
-It doesn't matter which repo I was in or whether the session is still
-running, as long as the transcript is still on disk.
+worked on PROJ-123 and what we decided. Claude uses Fujimoto's commands to
+search my past sessions, find the right one and read it back to me. It doesn't
+matter which repo I was in or whether the session is still running, as long as
+the transcript is still on disk.
 
 I don't always have to open a terminal at all. The half-page scrolling change
 in [#73](https://github.com/jongracecox/fujimoto/pull/73) started with me
