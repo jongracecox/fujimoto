@@ -215,6 +215,11 @@ fujimoto config set claude_args --project -- --verbose  # a value starting with 
   the main clone, so running this from a worktree edits the project's file.
   Comments in the file are kept. Change project config only when the user
   asks, since it affects every session in the project.
+- `copy`, `link` and `init` set up new worktrees; edit them in the main
+  clone's `.fujimoto.yaml`. To share a tool cache such as `.mypy_cache`,
+  prefer cloning it in `init` with `cp -cRp` (macOS) or `cp -Rp --reflink=auto`
+  (Linux). A symlink saves more disk, but overlapping runs in two worktrees can
+  give wrong results. The README compares the two.
 - `model` is passed to claude as `--model` at every launch unless the
   session's launch options already set one. Project beats global. It is
   added at launch and never saved into a session's options. Without it,
