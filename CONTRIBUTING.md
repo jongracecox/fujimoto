@@ -301,6 +301,19 @@ The workflow will then:
 Approve in **Actions → release run → Review deployments**. Between the two
 approvals, sanity-check the upload at https://test.pypi.org/project/fujimoto/.
 
+Pushing the tag does not create a GitHub release, so once the version is on
+PyPI, write the notes and create one from the existing tag:
+
+```sh
+gh release create v0.1.1 --verify-tag --title v0.1.1 --notes-file notes.md
+```
+
+`--verify-tag` makes the command fail if the tag isn't on GitHub, instead of
+creating a new one. The title is just the tag, with no "Fujimoto" prefix.
+Follow the previous release's notes for style
+(`gh release view`): a one-line summary, the user-facing changes, install
+commands and a full changelog link.
+
 ### Recovering from a bad release
 
 PyPI/TestPyPI versions are immutable — you cannot re-upload `v0.1.1` once
