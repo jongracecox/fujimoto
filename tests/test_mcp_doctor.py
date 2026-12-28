@@ -17,11 +17,19 @@ from fujimoto.version import get_version
 # A stand-in MCP server: answers initialize and tools/list on stdio, the way
 # the real one does, so the probe is exercised end to end without the SDK.
 FAKE_SERVER = r"""
-import json, os, sys
+import json, os, sys, time
 mode = sys.argv[1]
 if mode == "crash":
     print("fujimoto mcp needs the `mcp` extra:", file=sys.stderr)
     sys.exit(1)
+if mode in ("slow-exit", "closed"):
+    os.close(1)
+    os.close(2)
+    if mode == "slow-exit":
+        time.sleep(0.3)
+    else:
+        sys.stdin.read()
+    os._exit(3)
 if mode == "hang":
     sys.stdin.read()
     sys.exit(0)
@@ -105,6 +113,21 @@ class TestProbe:
         probe = mcp_doctor.probe_server(sys.executable, [str(server), "crash"], {}, 10)
         assert not probe.ok
         assert "exited 1" in probe.detail and "`mcp` extra" in probe.detail
+
+    def test_exit_code_is_reported_when_the_pipes_close_first(
+        self, server: Path
+    ) -> None:
+        args = [str(server), "slow-exit"]
+        probe = mcp_doctor.probe_server(sys.executable, args, {}, 10)
+        assert not probe.ok and "exited 3" in probe.detail
+
+    def test_closed_output_without_exiting(
+        self, server: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(mcp_doctor, "EXIT_GRACE", 0.1)
+        args = [str(server), "closed"]
+        probe = mcp_doctor.probe_server(sys.executable, args, {}, 10)
+        assert not probe.ok and "closed its output" in probe.detail
 
     def test_timeout(self, server: Path) -> None:
         probe = mcp_doctor.probe_server(sys.executable, [str(server), "hang"], {}, 0.5)
