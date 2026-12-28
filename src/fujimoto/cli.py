@@ -7535,16 +7535,21 @@ def _run_stop_command(args: argparse.Namespace) -> None:
 
     The same stop as the TUI's and `Ctrl-A s`: the record stays open with
     `StopKind.STOPPED`, so the session shows as stopped and resumes with Enter.
+    `--park` records `StopKind.PARKED` instead, like the TUI's Park: the same
+    operation, saying the user means to come back to it.
 
     A headless session has no tmux pane; it is stopped through its
     supervisor's control port instead.
     """
+    kind = StopKind.PARKED if args.park else StopKind.STOPPED
+    done = "Parked" if args.park else "Stopped"
     headless_record = _find_headless(args.session)
     if headless_record is not None:
         tmux_name, record = headless_record
-        headless.stop(tmux_name)  # False when already gone; still stop the record
-        session_state.mark_stopped(tmux_name, record.claude_session_id)
-        debug.log("cli.stop", headless=debug.rv(tmux_name))
+        # False when already gone; still stop the record
+        headless.stop(tmux_name, park=args.park)
+        session_state.mark_stopped(tmux_name, record.claude_session_id, kind=kind)
+        debug.log("cli.stop", headless=debug.rv(tmux_name), kind=kind.value)
         if args.json:
             print(
                 json.dumps(
@@ -7552,13 +7557,14 @@ def _run_stop_command(args: argparse.Namespace) -> None:
                         "tmux_session": tmux_name,
                         "claude_session_id": record.claude_session_id,
                         "stopped": True,
+                        "stop_kind": kind.value,
                     },
                     indent=2,
                 )
             )
         else:
             print(
-                f"Stopped {tmux_name}"
+                f"{done} {tmux_name}"
                 + (f" ({record.claude_session_id})" if record.claude_session_id else "")
             )
         _finish_debug_log()
@@ -7576,8 +7582,8 @@ def _run_stop_command(args: argparse.Namespace) -> None:
             _finish_debug_log()
             print(f"fujimoto: could not stop {tmux_name}: {e}", file=sys.stderr)
             sys.exit(1)
-    session_state.mark_stopped(tmux_name, session_id)
-    debug.log("cli.stop", tmux=debug.rv(tmux_name))
+    session_state.mark_stopped(tmux_name, session_id, kind=kind)
+    debug.log("cli.stop", tmux=debug.rv(tmux_name), kind=kind.value)
     if args.json:
         print(
             json.dumps(
@@ -7585,12 +7591,13 @@ def _run_stop_command(args: argparse.Namespace) -> None:
                     "tmux_session": tmux_name,
                     "claude_session_id": session_id,
                     "stopped": True,
+                    "stop_kind": kind.value,
                 },
                 indent=2,
             )
         )
     else:
-        print(f"Stopped {tmux_name}" + (f" ({session_id})" if session_id else ""))
+        print(f"{done} {tmux_name}" + (f" ({session_id})" if session_id else ""))
     _finish_debug_log()
 
 
@@ -7607,9 +7614,7 @@ def _split_claude_args(argv: list[str]) -> tuple[list[str], tuple[str, ...] | No
     return argv[:i], tuple(argv[i + 1 :])
 
 
-def _run_help_command(
-    parser: argparse.ArgumentParser, topic: str | None
-) -> None:
+def _run_help_command(parser: argparse.ArgumentParser, topic: str | None) -> None:
     """`fujimoto help`: the main help; `fujimoto help CMD`: one command's."""
     if not topic:
         print(parser.format_help(), end="")
@@ -8968,11 +8973,17 @@ def _add_resume_commands(sub: argparse._SubParsersAction) -> None:
         help="Stop a running session, keeping it resumable",
         description=(
             "Stop a session's claude process. The session stays on the home "
-            "screen as stopped and can be resumed; its transcript is untouched."
+            "screen as stopped (or parked, with --park) and can be resumed; "
+            "its transcript is untouched."
         ),
     )
     stop.add_argument(
         "session", help="tmux session name, or a Claude session id or prefix"
+    )
+    stop.add_argument(
+        "--park",
+        action="store_true",
+        help="Mark the session as parked: set aside to come back to",
     )
     stop.add_argument("--json", action="store_true", help="Print JSON")
 
@@ -9276,9 +9287,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fujimoto",
         add_help=True,
-        description=(
-            "Manage Claude Code sessions in git worktrees and repositories."
-        ),
+        description=("Manage Claude Code sessions in git worktrees and repositories."),
         epilog=(
             "AI agents: run `fujimoto agent-instructions` for a guide to the "
             "session tools, written for agents.\n"

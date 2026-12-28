@@ -12311,9 +12311,34 @@ class TestResumeCommand:
             "tmux_session": "proj/20261020-x",
             "claude_session_id": "sess-1234abcd",
             "stopped": True,
+            "stop_kind": "stopped",
         }
         record = session_state.load_state()["proj/20261020-x"]
         assert record.stop_kind is StopKind.STOPPED
+
+    @pytest.mark.parametrize("as_json", [False, True])
+    def test_stop_park(self, monkeypatch, capsys, as_json: bool) -> None:
+        session_state.mark_open(
+            "proj/20261020-x",
+            cwd=self.cwd,
+            project="proj",
+            session_type="worktree",
+            claude_session_id="sess-1234abcd",
+        )
+        self.live = [self._live()]
+        flags = ["--park", "--json"] if as_json else ["--park"]
+        with patch("fujimoto.cli.kill_session") as kill:
+            code, out, _ = self._main(monkeypatch, capsys, "stop", "sess-1234", *flags)
+        assert code == 0
+        kill.assert_called_once_with("proj/20261020-x")
+        if as_json:
+            result = json.loads(out)
+            assert result["stopped"] is True
+            assert result["stop_kind"] == "parked"
+        else:
+            assert out.strip() == "Parked proj/20261020-x (sess-1234abcd)"
+        record = session_state.load_state()["proj/20261020-x"]
+        assert record.stop_kind is StopKind.PARKED
 
     def test_stop_by_session_id(self, monkeypatch, capsys) -> None:
         self.live = [self._live()]

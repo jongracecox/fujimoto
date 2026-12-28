@@ -380,6 +380,11 @@ class TestCommands:
         assert Commands(run=run).stop_session("proj/x") == {"stopped": True}
         assert run.argv == ["stop", "proj/x", "--json"]
 
+    def test_stop_park(self) -> None:
+        run = FakeRun({"stopped": True})
+        Commands(run=run).stop_session("proj/x", park=True)
+        assert run.argv == ["stop", "proj/x", "--json", "--park"]
+
     def test_send_signs_with_the_key(self) -> None:
         run = FakeRun({"id": "m1"})
         Commands(key=KEY, run=run).send_message("peer-1", "status?", ttl="10m", wait=2)
@@ -538,6 +543,13 @@ class TestServer:
                 result = self._call(server, name, args)
                 assert not result.is_error, (name, result)
                 assert run.argv[0] == first
+
+    def test_stop_tool_passes_park(self) -> None:
+        run = FakeRun({"stopped": True})
+        server = mcp_server.build_server(run=run)
+        result = self._call(server, "stop_session", {"session": "s", "park": True})
+        assert not result.is_error
+        assert "--park" in run.argv
 
     def test_read_tools_through_the_server(self) -> None:
         server = mcp_server.build_server()

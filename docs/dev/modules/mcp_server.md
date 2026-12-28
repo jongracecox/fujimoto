@@ -46,7 +46,7 @@ install command when the extra is missing.
     inside a repo and Claude Desktop starts servers in `/`. `resume_session`
     resolves the session first and runs in its recorded `cwd` (home if gone,
     so the CLI gives the real error). `start_chat`, `stop_session` and
-    messaging run from home.
+    messaging run from home. `stop_session(park=true)` adds `--park`.
   - Optional values go as `--flag=value`, so a prompt starting with `-`
     isn't read as a flag. Positionals (title, session, text) that start with
     `-` are refused (`_positional`), since `send`/`stop` accept no `--`.

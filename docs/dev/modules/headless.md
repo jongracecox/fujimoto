@@ -22,7 +22,10 @@ detach/reattach without a pty multiplexer; pipes can.
 - `supervise(name)` — owns one claude: appends the stream log, tracks
   running/idle state, serves the control channel, and on exit writes the
   exit code and marks the session record `StopKind.STOPPED` when a stop op
-  caused it, `RECOVERED` otherwise. On Windows, `_adopt_windows_job` puts
+  caused it (`PARKED` when the op said `park: true`), `RECOVERED` otherwise.
+  The supervisor writes the record after the CLI does, so a park must travel
+  in the op: stamping it only in the CLI would be overwritten. A supervisor
+  started by a build without `park` ignores it and records `STOPPED`. On Windows, `_adopt_windows_job` puts
   claude in a `KILL_ON_JOB_CLOSE` job, so killing the supervisor cannot
   orphan it.
 - Control channel — loopback TCP, newline-delimited JSON, token gated
@@ -44,7 +47,7 @@ detach/reattach without a pty multiplexer; pipes can.
   without a **runnable** tmux (`tmux.is_tmux_installed` probes `tmux -V`,
   since a broken MSYS binary on PATH crashes with rc=3221225785 and must
   not block the headless path). macOS/Linux never switch on their own.
-- `stop(name)` — through the control port; False when nothing is running.
+- `stop(name, *, park=False)` — through the control port; False when nothing is running.
 
 Session record: `SessionRecord.mode` (`""` = tmux pane, `"headless"`) and
 `supervisor_pid`, set by `session_state.set_supervisor` after the launch;

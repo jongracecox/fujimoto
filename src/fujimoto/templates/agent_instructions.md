@@ -148,6 +148,7 @@ fujimoto resume 8f0e2c1a --detach --parent <your peer name> \
   --prompt "Question from another session: ... Reply with SendMessage."
 fujimoto resume 8f0e2c1a --fork --detach ...   # ask a copy; the original stays as it was
 fujimoto stop <tmux session or session id>     # when the conversation is over
+fujimoto stop --park <tmux session or session id>   # the same, marked as set aside to come back to
 ```
 
 `resume --detach` prints JSON with `peer_name` (where to `SendMessage`),
@@ -157,6 +158,18 @@ session whose directory has been deleted can't be resumed. Read its log
 instead. A resumed session has nobody at its keyboard: if it stops at a
 permission prompt it waits there, so ask questions it can answer by reading.
 Always `stop` what you started.
+
+**Stop or park?** Both end the claude process, interrupt any task in progress,
+and keep the transcript, so `fujimoto resume` brings either one back. They
+differ only in what they tell the user on the home screen:
+
+- `stop`: done for now, and may not be needed again. Use it for sessions you
+  started to ask a question or do a task that is finished.
+- `stop --park`: there is unfinished work to come back to. Use it when the
+  user asks to park a session or set it aside, or when its work is waiting on
+  something.
+
+Neither is a pause: nothing runs until the session is resumed.
 
 ### Link to a session: `fujimoto link url SESSION`
 
