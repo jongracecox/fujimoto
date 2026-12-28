@@ -38,6 +38,9 @@ Docs are part of every change, not a follow-up:
 
 - **Never commit or push to `main`.** Work on a branch and open a PR. GitHub
   rejects direct pushes, and a PR merges only once CI passes.
+- **No merge commits on a branch.** To bring in `main`, use
+  `git rebase origin/main`, not `git merge`. If the branch is already pushed,
+  that needs a force push: ask the user first, then use `--force-with-lease`.
 - **Instrument every new feature in the same change** (subprocesses, file I/O
   outside the repo, discovery and fallbacks, silent skips). How to do it,
   including redaction, is in `docs/dev/diagnostic-logging.md`.
