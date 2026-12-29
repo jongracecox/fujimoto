@@ -2,6 +2,16 @@
 
 The detail behind the list you see when you run `fujimoto`. New here? Start with the [home screen tour](../start/home-screen.md).
 
+## Open another project
+
+```sh
+fujimoto --project website         # a project under $FUJIMOTO_GIT_ROOT
+fujimoto --project ~/code/website  # or a path inside it
+```
+
+This works from any directory, inside a repo or not, and is the same as running
+`fujimoto` there.
+
 ## Layout
 
 ```

@@ -200,7 +200,8 @@ fujimoto new fix-flaky-test --project other-repo --detach ...   # in another rep
 Creates a worktree and starts a session in it. It uses the repo containing the
 current directory; `--project NAME|PATH` picks another (a path inside it, or a
 name under `$FUJIMOTO_GIT_ROOT`) and works from any directory, so there is no
-need to `cd` first. With `--current`, the branch is the one checked out at that
+need to `cd` first. (The user can open a project's home screen the same way:
+`fujimoto --project NAME`.) With `--current`, the branch is the one checked out at that
 path. The JSON includes its tmux
 session and id, and `-- --name` sets the peer name you will message it at.
 Add `-- --model sonnet` to choose its model; otherwise the configured

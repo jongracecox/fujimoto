@@ -17,6 +17,7 @@ Scaffold a fully commented starter file with:
 
 ```sh
 fujimoto --create-config      # writes .fujimoto.yaml to the main clone's root
+fujimoto --create-config --project website   # for another repo, from any directory
 ```
 
 Every section is optional:

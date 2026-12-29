@@ -1,4 +1,4 @@
-"""`--project NAME|PATH` on `new`, `chat` and `config`, from any directory."""
+"""`--project NAME|PATH` on `fujimoto`, `new`, `chat` and `config`, from anywhere."""
 
 from __future__ import annotations
 
@@ -303,3 +303,49 @@ class TestConfig:
         monkeypatch.chdir(repo)
         assert _main(monkeypatch, capsys, "config", *argv)[0] == 2
         assert not (repo / ".fujimoto.yaml").exists()
+
+
+class TestBareFujimoto:
+    """`fujimoto --project` is running `fujimoto` in that project."""
+
+    @pytest.mark.parametrize("value", ["proj", "../git/proj"])
+    @pytest.mark.parametrize("inside_a_repo", [False, True])
+    def test_home_screen_opens_in_the_project(
+        self, value, inside_a_repo, repo, launch, tmp_path, monkeypatch, capsys
+    ) -> None:
+        if inside_a_repo:
+            _git(tmp_path / "elsewhere", "init", "-q", "-b", "main")
+        code, home = _attached(monkeypatch, capsys, "--project", value)
+        assert code == 0
+        assert home == [repo.resolve()]
+        launch.assert_not_called()
+
+    def test_create_config_goes_to_the_main_clone(
+        self, repo, tmp_path, monkeypatch, capsys
+    ) -> None:
+        worktree = tmp_path / "wt"
+        _git(repo, "worktree", "add", "-q", "-b", "feature", str(worktree))
+        argv = ("--create-config", "--project", str(worktree))
+        code, out, _ = _main(monkeypatch, capsys, *argv)
+        assert code == 0
+        assert str(repo.resolve() / ".fujimoto.yaml") in out
+        assert (repo / ".fujimoto.yaml").exists()
+        assert not (worktree / ".fujimoto.yaml").exists()
+        # A second run refuses to overwrite it, as without --project.
+        assert _main(monkeypatch, capsys, *argv)[0] == 1
+
+    @pytest.mark.parametrize("extra", [(), ("--create-config",)])
+    def test_unknown_project(self, extra, monkeypatch, capsys) -> None:
+        code, _, err = _main(monkeypatch, capsys, "--project", "nope", *extra)
+        assert code == 1
+        assert "unknown project 'nope'" in err
+
+    @pytest.mark.parametrize("command", [("new", "x"), ("list",), ("log", "abc")])
+    def test_before_a_command_is_an_error(
+        self, command, repo, launch, monkeypatch, capsys
+    ) -> None:
+        """It would otherwise be ignored, and act on the wrong repo."""
+        code, _, err = _main(monkeypatch, capsys, "--project", "proj", *command)
+        assert code == 2
+        assert "put --project after the command" in err
+        launch.assert_not_called()
