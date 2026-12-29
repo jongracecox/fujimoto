@@ -6330,7 +6330,7 @@ def _check_prerequisites() -> list[str]:
         issues.append(
             "Not inside a git repository.\n"
             "Run fujimoto from within a git project directory, or name one "
-            "with --project (`new` and `chat`)."
+            "with --project NAME|PATH."
         )
 
     return issues
@@ -6893,10 +6893,13 @@ def _start_launch(target: LaunchTarget, *, attach: bool = True) -> str | None:
     return resolved_name
 
 
-def _create_config() -> None:
-    """Scaffold a `.fujimoto.yaml` at the repo root (used by --create-config)."""
+def _create_config(root: Path | None = None) -> None:
+    """Scaffold a `.fujimoto.yaml` at the repo root (used by --create-config).
+
+    `root` is the main clone `--project` named; without it, the current repo.
+    """
     try:
-        repo_root = get_repo_root()
+        repo_root = root or get_repo_root()
         dest = write_config_template(repo_root)
     except (ConfigError, GitError) as e:
         print(f"fujimoto: {e}", file=sys.stderr)
@@ -9401,6 +9404,17 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write a commented .fujimoto.yaml template to the repo root and exit",
     )
+    # Its own dest: a subcommand's `--project` would overwrite this one.
+    parser.add_argument(
+        "--project",
+        dest="open_project",
+        metavar="NAME|PATH",
+        help=(
+            "Open the home screen (or --create-config) for this project: a path "
+            "inside it, or a name under $FUJIMOTO_GIT_ROOT (default: the current "
+            "repo). For a command's own --project, put it after the command"
+        ),
+    )
     # Internal: `_restart_fujimoto` re-executes fujimoto with this to reattach.
     parser.add_argument("--attach", metavar="SESSION", help=argparse.SUPPRESS)
     parser.add_argument(
@@ -9584,6 +9598,11 @@ def main() -> None:
         parser.error("title must contain at least one letter or digit")
     if args.command == "config" and args.project and args.scope == "global":
         parser.error("--project names a repo, so it can't be used with --global")
+    if args.command and args.open_project is not None:
+        parser.error(
+            f"put --project after the command: fujimoto {args.command} … --project "
+            "NAME|PATH (if it takes one)"
+        )
     if args.debug or args.debug_redacted:
         _start_debug_log(redact=args.debug_redacted)
     if args.command == "pane":
@@ -9640,6 +9659,14 @@ def main() -> None:
         _run_help_command(parser, args.topic)
         _finish_debug_log()
         return
+    if args.open_project is not None:
+        path, root = _project_checkout(args.open_project)
+        debug.log("cli.open_project", path=debug.rp(path), config=args.create_config)
+        if args.create_config:
+            _create_config(root)
+            return
+        # The same as running fujimoto there, even from inside another repo.
+        os.chdir(path)
     if args.create_config:
         _create_config()
         return

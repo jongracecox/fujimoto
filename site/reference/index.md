@@ -14,6 +14,7 @@ the command line or the MCP server.
 | Command | Does |
 |---|---|
 | `fujimoto` | Open the [home screen](home-screen.md) |
+| [`fujimoto --project NAME`](home-screen.md#open-another-project) | Open another project's home screen, from any directory |
 | [`fujimoto config`](configuration.md#the-config-command) | Show or change settings |
 | [`fujimoto --create-config`](project-setup.md) | Write a starter `.fujimoto.yaml` |
 | [`fujimoto update`](../start/install.md#upgrade) | Check for a newer release |
