@@ -334,6 +334,16 @@ class TestBareFujimoto:
         # A second run refuses to overwrite it, as without --project.
         assert _main(monkeypatch, capsys, *argv)[0] == 1
 
+    def test_create_config_inside_a_worktree_goes_to_the_main_clone(
+        self, repo, tmp_path, monkeypatch, capsys
+    ) -> None:
+        worktree = tmp_path / "wt"
+        _git(repo, "worktree", "add", "-q", "-b", "feature", str(worktree))
+        monkeypatch.chdir(worktree)
+        assert _main(monkeypatch, capsys, "--create-config")[0] == 0
+        assert (repo / ".fujimoto.yaml").exists()
+        assert not (worktree / ".fujimoto.yaml").exists()
+
     @pytest.mark.parametrize("extra", [(), ("--create-config",)])
     def test_unknown_project(self, extra, monkeypatch, capsys) -> None:
         code, _, err = _main(monkeypatch, capsys, "--project", "nope", *extra)

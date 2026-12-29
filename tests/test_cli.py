@@ -934,7 +934,7 @@ class TestCreateConfigFlag:
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
         monkeypatch.setattr("sys.argv", ["fujimoto", "--create-config"])
-        with patch("fujimoto.cli.get_repo_root", return_value=tmp_path):
+        with patch("fujimoto.cli.get_main_worktree_root", return_value=tmp_path):
             main()
         assert (tmp_path / ".fujimoto.yaml").exists()
 
@@ -944,7 +944,7 @@ class TestCreateConfigFlag:
         (tmp_path / ".fujimoto.yaml").write_text("existing")
         monkeypatch.setattr("sys.argv", ["fujimoto", "--create-config"])
         with (
-            patch("fujimoto.cli.get_repo_root", return_value=tmp_path),
+            patch("fujimoto.cli.get_main_worktree_root", return_value=tmp_path),
             pytest.raises(SystemExit) as exc_info,
         ):
             main()
@@ -954,7 +954,10 @@ class TestCreateConfigFlag:
     def test_not_a_repo(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr("sys.argv", ["fujimoto", "--create-config"])
         with (
-            patch("fujimoto.cli.get_repo_root", side_effect=GitError("not a git repo")),
+            patch(
+                "fujimoto.cli.get_main_worktree_root",
+                side_effect=GitError("not a git repo"),
+            ),
             pytest.raises(SystemExit) as exc_info,
         ):
             main()
