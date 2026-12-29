@@ -32,7 +32,11 @@ install command when the extra is missing.
   `status_json`; `listening_sessions` adds `version` (`get_version()` of
   the process serving, so a client can tell a stale server from the
   `fujimoto` on PATH). `read_transcript` with no window (summary, grep, head, tail,
-  after, reply_to) gets `tail=DEFAULT_TAIL` (40), and `wait` is capped at
+  after, reply_to, index) gets `tail=DEFAULT_TAIL` (40). With `full`, a result
+  over `MAX_FULL_CHARS` (100,000, measured on what would be returned) is a tool
+  error naming the largest messages, not a silent cut; `index` is exempt, since
+  one message was asked for by name. Its text skips `_text`, whose `Next: `
+  filter would drop matching lines from inside a message. `wait` is capped at
   `MAX_WAIT` (120s). A tool error is `FujimotoToolError`, turned into the
   SDK's `ToolError` (an `is_error` result) in `build_server`'s `call`.
 - **Mutating tools, by subprocess.** `Commands` builds argv and runs

@@ -34,7 +34,7 @@ and stop them, and message them.
 |---|---|---|
 | `list_sessions` | Sessions, newest first; `running_only`, `waiting` (needs you), `states`, `sessions` (by id, prefix or peer name), `fields` | `fujimoto list` |
 | `search_sessions` | Full-text transcript search | `fujimoto search` |
-| `read_transcript` | One transcript (by id, prefix or peer name): `summary`, `grep`, `tail`, `after` cursor, `reply_to` + `wait`, `fields` | `fujimoto log` |
+| `read_transcript` | One transcript (by id, prefix or peer name): `summary`, `grep`, `tail`, `after` cursor, `reply_to` + `wait`, `index` (one message, whole), `full`, `fields` | `fujimoto log` |
 | `listening_sessions` | Sessions that can receive a message now, and the server's fujimoto `version` | `fujimoto broadcast show` (`fujimoto --version`) |
 | `message_status` | Recent messages and their delivery receipts | `fujimoto broadcast status` |
 | `server_health` | This server's own health: version drift (restart the client?), tmux/git/claude on its PATH, and signing readiness for its key; ok/warn/fail with fixes | `fujimoto mcp doctor` |
@@ -54,6 +54,12 @@ for just the values you need, e.g. `["active.waiting", "title"]`; the full
 cheap answer to "what needs me?". A read with no window returns the last 40
 messages, so the client doesn't pull a whole transcript by accident.
 `read_transcript` with `summary: true` is the cheap first look.
+
+Long tool inputs and results are clipped, and say so
+(`… (20 of 150 lines shown)`). `index: 148` returns message #148 whole, however
+long it is. `full: true` clips nothing in the messages selected, but fails if
+the result is over 100,000 characters, naming the largest messages so the
+client can read those by `index` instead.
 
 ## Setting it up
 

@@ -11661,6 +11661,22 @@ class TestQueryCommands:
         assert out.startswith("# session sess-1 · parsed · 1 message")
         assert "find the needle" in out
 
+    def test_log_full_and_index(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        with patch(
+            "fujimoto.cli.session_query.load_log",
+            side_effect=session_query.QueryError("stop"),
+        ) as load:
+            self._main(monkeypatch, "log", "sess-1", "--full")
+            assert load.call_args.kwargs["full"] is True
+            self._main(monkeypatch, "log", "sess-1", "--index", "3")
+            assert load.call_args.kwargs["index"] == 3
+        code, out, _ = self._main(monkeypatch, "log", "sess-1", "--index", "0")
+        assert code == 0
+        assert "find the needle" in out
+        code, _, err = self._main(monkeypatch, "log", "sess-1", "--index", "99")
+        assert code == 1
+        assert "no message #99" in err
+
     def test_log_json_with_filters(self, monkeypatch: pytest.MonkeyPatch) -> None:
         code, out, _ = self._main(
             monkeypatch, "log", "sess-1", "--json", "--tail", "1", "--roles", "user"

@@ -47,6 +47,7 @@ from fujimoto.claude.log_parser import (
     ClaudeSession,
     SessionState,
     TranscriptMessage,
+    clip_raw_line,
     get_claude_projects_dir,
     parse_session,
     read_raw_transcript,
@@ -1663,6 +1664,31 @@ def _select(
     return items, matched, frozenset(breaks)
 
 
+def _whole_text(m: TranscriptMessage) -> str:
+    return m.clipped.full if m.clipped else m.text
+
+
+def _shown_message(m: TranscriptMessage, *, full: bool) -> TranscriptMessage:
+    """`m` as `log` prints it: whole, or clipped with a note of how much."""
+    if m.clipped is None:
+        return m
+    text = m.clipped.full if full else f"{m.text} ({m.clipped.note})"
+    return replace(m, text=text, clipped=None)
+
+
+def _shown_line(line: str) -> str:
+    text, note = clip_raw_line(line)
+    return f"{text} ({note})" if note else text
+
+
+def _pick(items: list[tuple[int, _T]], index: int) -> list[tuple[int, _T]]:
+    """The one message (or line) at `index`, whatever its role."""
+    if not 0 <= index < len(items):
+        has = f"the last is #{len(items) - 1}" if items else "the transcript is empty"
+        raise QueryError(f"no message #{index}: {has}")
+    return [items[index]]
+
+
 def load_log(
     ref: str,
     *,
@@ -1677,6 +1703,8 @@ def load_log(
     activity: ActivityIndex | None = None,
     after: int | None = None,
     reply_to: str | None = None,
+    index: int | None = None,
+    full: bool = False,
 ) -> LogReport:
     """Read a session's transcript: parsed, or raw lines if the parser fails.
 
@@ -1692,7 +1720,29 @@ def load_log(
     matches plus `context` either side; `head`/`tail` then keep the first or
     last N (0 or None keeps all). `summary` replaces the messages with the
     session's first prompt, final exchange and the links it mentions.
+
+    Long tool inputs and results (and raw lines) are clipped, with a note of
+    how much is shown, unless `full`. `grep` always looks at the whole text.
+    `index` returns that one message, whatever its role, and implies `full`.
     """
+    if index is not None:
+        others = {
+            "summary": summary,
+            "grep": grep is not None,
+            "head": head is not None,
+            "tail": tail is not None,
+            "roles": bool(roles),
+            "after": after is not None,
+            "reply-to": reply_to is not None,
+        }
+        clash = [name for name, given in others.items() if given]
+        if clash:
+            raise QueryError(
+                f"index picks one message; it can't be combined with {', '.join(clash)}"
+            )
+        full = True
+    elif full and summary:
+        raise QueryError("full can't be combined with summary, which clips nothing")
     matcher = None
     if grep is not None:
         try:
@@ -1724,7 +1774,8 @@ def load_log(
         debug.log_exception("claude.transcript_unparsed", exc)
         parse_error = f"{type(exc).__name__}: {exc}"
         try:
-            raw = read_raw_transcript(path)
+            # A summary only wants the links, from the clipped lines.
+            raw = read_raw_transcript(path, full=not summary)
         except ClaudeLogError as e:  # pragma: no cover - read just succeeded
             raise QueryError(str(e)) from e
 
@@ -1746,18 +1797,22 @@ def load_log(
             digest = summarize(everything)
             messages = []
             total = len(everything)
+        elif index is not None:
+            total = len(everything)
+            messages = _pick(everything, index)
         else:
             wanted = set(roles) if roles else set(DEFAULT_ROLES)
             messages = [item for item in everything if item[1].role in wanted]
             total = len(messages)
             messages, matched, breaks = _select(
                 messages,
-                lambda m: m.text,
+                _whole_text,
                 matcher=matcher,
                 context=context,
                 head=head,
                 tail=tail,
             )
+        messages = [(i, _shown_message(m, full=full)) for i, m in messages]
     else:
         indexed = list(enumerate(raw or []))
         if after is not None:
@@ -1768,6 +1823,8 @@ def load_log(
         if summary:
             raw_links = tuple(extract_links([line for _, line in indexed]))
             lines = []
+        elif index is not None:
+            lines = _pick(indexed, index)
         else:
             lines, matched, breaks = _select(
                 indexed,
@@ -1777,13 +1834,15 @@ def load_log(
                 head=head,
                 tail=tail,
             )
+        if not full:
+            lines = [(i, _shown_line(line)) for i, line in lines]
 
     location: Location | None = None
     found = NOT_RUNNING
     if session is not None:
         location = Locator(Scope(all_projects=True)).locate(session.cwd)
-        index = activity or ActivityIndex.gather()
-        found = index.for_session(session.session_id, session.cwd)
+        activities = activity or ActivityIndex.gather()
+        found = activities.for_session(session.session_id, session.cwd)
 
     report = LogReport(
         path=path,
@@ -1812,6 +1871,8 @@ def load_log(
         grep=matcher is not None,
         matched=matched if matched is not None else "none",
         summary=summary,
+        full=full,
+        by_index=index is not None,
         links=len(digest.links if digest else raw_links),
         metadata=session is not None,
         running=found.running,

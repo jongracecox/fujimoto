@@ -8357,6 +8357,8 @@ def _run_log_command(args: argparse.Namespace) -> None:
                 head=args.head,
                 tail=args.tail,
                 summary=args.summary,
+                index=args.index,
+                full=args.full,
             ),
             wait=args.wait,
         )
@@ -9183,7 +9185,28 @@ def _add_query_commands(sub: argparse._SubParsersAction) -> None:
     view.add_argument(
         "--grep",
         metavar="PATTERN",
-        help="Only messages (raw: lines) containing PATTERN",
+        help=(
+            "Only messages (raw: lines) containing PATTERN, looking in the "
+            "whole text even where the output is clipped"
+        ),
+    )
+    log.add_argument(
+        "--index",
+        type=_non_negative,
+        metavar="N",
+        help=(
+            "Only message N (the #N in headings), whatever its role and in "
+            "full. Can't be combined with the options that select messages"
+        ),
+    )
+    log.add_argument(
+        "--full",
+        action="store_true",
+        help=(
+            "Don't clip long tool inputs and results (default: the first 20 "
+            "lines or 2,000 characters of each). Can be very long: narrow it "
+            "with --grep, --tail or --after, or use --index"
+        ),
     )
     log.add_argument(
         "-e", "--regex", action="store_true", help="Treat --grep as a regex"

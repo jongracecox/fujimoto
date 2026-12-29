@@ -153,6 +153,7 @@ fujimoto log 8f0e2c1a --summary               # how it started, how it ended, it
 fujimoto log 8f0e2c1a --grep ABC-123 -C 1      # messages mentioning ABC-123, ±1 message
 fujimoto log 8f0e2c1a --head 10               # first 10 messages (or --tail 10)
 fujimoto log 8f0e2c1a --roles user,assistant  # just the conversation, no tool calls
+fujimoto log 8f0e2c1a --index 148             # message #148, in full
 fujimoto log 8f0e2c1a                         # whole transcript
 fujimoto log 8f0e2c1a --json
 fujimoto log 8f0e2c1a --summary --json --fields summary.last_assistant.text,summary.links
@@ -174,8 +175,21 @@ passage found with `--grep` can be found again in another view.
 Roles are `user`, `assistant`, `thinking`, `tool_use`, `tool_result` and
 `injected`. Injected messages are what the harness records as a "user"
 message but nobody typed: background-task notifications, system reminders,
-slash-command output. They are hidden unless asked for with `--roles`. Long
-tool inputs and outputs are clipped, as in the TUI's log viewer. If fujimoto
+slash-command output. They are hidden unless asked for with `--roles`.
+
+Long tool inputs and outputs are clipped to 20 lines or 2,000 characters, in
+text and JSON. A clipped one ends with how much you are seeing, such as
+`… (20 of 150 lines shown)`. To read the rest:
+
+- `--index N` prints message `#N` alone and in full, whatever its role. It
+  can't be combined with the options that select messages.
+- `--full` turns clipping off for every message shown. On a whole transcript
+  that can be megabytes, so combine it with `--grep`, `--tail` or `--after`.
+
+`--grep` always searches the whole text, so a match can be in a part that
+isn't shown.
+
+If fujimoto
 can't parse a transcript (Claude Code's log format changes over time), it
 prints the raw JSONL lines with a warning instead of failing. Both commands
 exit 0 when nothing matches and 1 on an error.

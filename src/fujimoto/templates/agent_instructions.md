@@ -98,6 +98,7 @@ fujimoto log 8f0e2c1a --summary                # start here
 fujimoto log 8f0e2c1a --grep ABC-123 -C 2      # the passages that mention it
 fujimoto log 8f0e2c1a --tail 10 --roles user,assistant
 fujimoto log 8f0e2c1a --head 5
+fujimoto log 8f0e2c1a --index 148              # message #148, whole
 fujimoto log 8f0e2c1a --after 140 --wait 15 --json   # only what's new since cursor 140
 ```
 
@@ -108,6 +109,11 @@ fujimoto log 8f0e2c1a --after 140 --wait 15 --json   # only what's new since cur
   ended.
 - `--grep PATTERN` (`-e`, `-s`, `-C N`) jumps to the relevant messages.
   Headings carry each message's index (`#148`), so you can find it again.
+- Long tool inputs and results are clipped to 20 lines or 2,000 characters,
+  ending `… (20 of 150 lines shown)`. `--index 148` prints that one message
+  whole. `--full` clips nothing in whatever you selected, which can be very
+  long, so narrow it with `--grep`, `--tail` or `--after`. `--grep` searches
+  the whole text either way, so a match may be in the part not shown.
 - Roles: `user`, `assistant`, `thinking`, `tool_use`, `tool_result`.
   Harness-injected messages (task notifications, reminders) are hidden
   unless you add `--roles ...,injected`.
