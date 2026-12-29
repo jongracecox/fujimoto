@@ -211,6 +211,30 @@ def _project_scope(root: Path) -> Scope:
     )
 
 
+def resolve_project_path(project: str) -> Path:
+    """The directory a `--project NAME|PATH` value names, repo or not.
+
+    An existing directory wins; anything else is a project name under
+    `$FUJIMOTO_GIT_ROOT`. Raises `QueryError` when it is neither.
+    """
+    path = Path(project).expanduser()
+    if path.is_dir():
+        debug.log("query.project_path", via="path", path=debug.rp(path))
+        return path
+    git_root = get_git_projects_root()
+    if git_root is None or not (git_root / project).is_dir():
+        hint = (
+            f"and no such project under $FUJIMOTO_GIT_ROOT ({git_root})"
+            if git_root
+            else "and $FUJIMOTO_GIT_ROOT is not set"
+        )
+        debug.log("query.project_path", via="unknown", project=debug.rv(project))
+        raise QueryError(f"unknown project {project!r}: not a directory, {hint}")
+    path = git_root / project
+    debug.log("query.project_path", via="git-root", path=debug.rp(path))
+    return path
+
+
 def resolve_scope(
     *,
     project: str | None,
@@ -234,22 +258,8 @@ def resolve_scope(
         return Scope(all_projects=True)
 
     if project is not None:
-        path = Path(project).expanduser()
-        via = "path"
-        if not path.is_dir():
-            git_root = get_git_projects_root()
-            if git_root is None or not (git_root / project).is_dir():
-                hint = (
-                    f"and no such project under $FUJIMOTO_GIT_ROOT ({git_root})"
-                    if git_root
-                    else "and $FUJIMOTO_GIT_ROOT is not set"
-                )
-                debug.log("query.scope", via="unknown", project=debug.rv(project))
-                raise QueryError(
-                    f"unknown project {project!r}: not a directory, {hint}"
-                )
-            path = git_root / project
-            via = "git-root"
+        path = resolve_project_path(project)  # logs which form it was
+        via = "project"
     else:
         path = cwd or Path.cwd()
         via = "cwd"

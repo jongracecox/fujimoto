@@ -31,6 +31,7 @@ screen as usual.
 fujimoto new fix-unit-tests                    # from origin/<default branch> (fetched first)
 fujimoto new fix-unit-tests --base develop     # from another branch
 fujimoto new fix-unit-tests --current          # from the current branch
+fujimoto new fix-unit-tests --project website  # in another repo, from any directory
 fujimoto new fix-unit-tests -- --model opus    # with claude launch options
 fujimoto new fix-unit-tests --prompt "Fix the failing tests"   # first message
 fujimoto new fix-unit-tests --detach --prompt "…"             # start it in the background
@@ -40,6 +41,12 @@ Arguments after `--` are passed to `claude` and saved as the session's
 [launch options](session-actions.md#launch-options), exactly as if they had been entered in the
 launch options dialog. If a worktree for the title already exists (same day,
 same name), `fujimoto new` connects to it instead of creating another.
+
+`--project NAME|PATH` creates the worktree in another repo: a path inside it,
+or a name under `$FUJIMOTO_GIT_ROOT`. It works from any directory, inside a
+repo or not. With `--current`, the starting branch is the one checked out at
+that path. If you run it outside a repo without `--detach`, detaching lands on
+that project's home screen.
 
 `--prompt` is sent as the first message of the new Claude session. It is not
 saved, so relaunching the session later doesn't send it again. A `--prompt`
@@ -102,8 +109,7 @@ than work — without creating a worktree. It runs in the project root unless
 `--in` names a worktree (any unique part of its name) or `--in-scratch` asks for
 a scratch directory outside the repo. Without a title it is named `chat-1`,
 `chat-2`, …. `--project` picks another repo (a path, or a name under
-`$FUJIMOTO_GIT_ROOT`); with `--detach` that works from anywhere, inside a repo
-or not.
+`$FUJIMOTO_GIT_ROOT`) and works from any directory, inside a repo or not.
 
 `--prompt`, `--parent` and `--detach` work as they do for `fujimoto new`. With
 `--detach` the JSON names the session's `peer_name` — `<project>-<chat name>`

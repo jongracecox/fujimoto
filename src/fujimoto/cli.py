@@ -6329,7 +6329,8 @@ def _check_prerequisites() -> list[str]:
     except GitError:
         issues.append(
             "Not inside a git repository.\n"
-            "Run fujimoto from within a git project directory."
+            "Run fujimoto from within a git project directory, or name one "
+            "with --project (`new` and `chat`)."
         )
 
     return issues
@@ -6910,6 +6911,7 @@ def _new_worktree_target(
     current: bool = False,
     claude_args: tuple[str, ...] | None = None,
     parent: str | None = None,
+    cwd: Path | None = None,
 ) -> tuple[LaunchTarget, bool]:
     """Create a worktree for `fujimoto new <title>` and describe its launch.
 
@@ -6921,8 +6923,10 @@ def _new_worktree_target(
     command is idempotent. The flag returned with the target says whether the
     worktree was created by this call. `parent` (a peer address) is recorded
     in the worktree's meta either way, so the latest caller is the parent.
+    `cwd` is any directory in the project (default: the current one); `current`
+    means the branch checked out there.
     """
-    cwd = Path.cwd()
+    cwd = cwd or Path.cwd()
     project = get_project_name(cwd)
     root = get_project_root(cwd)
     path = build_worktree_path(project, title, root)
@@ -7021,6 +7025,7 @@ def _prepare_new_session(
         current=args.current,
         claude_args=claude_args,
         parent=args.parent,
+        cwd=Path(args.project) if args.project else None,
     )
     name = session_name(target.project, target.working_dir.name)
     running = session_exists(name)
@@ -7945,6 +7950,33 @@ def _enter_session_checkout(ref: str) -> None:
     if checkout is None:
         _fail(_no_checkout_message(session))
     os.chdir(checkout)
+
+
+def _enter_project(project: str) -> str:
+    """Let `new` and `chat` with `--project` run from any directory.
+
+    Like `_enter_session_checkout`: inside a repo fujimoto stays put, so the
+    home screen after a detach is still the user's own project, and anywhere
+    else it moves into the project's main clone. Returns the project as an
+    absolute path, since a relative one would stop resolving after the move.
+    """
+    try:
+        path = session_query.resolve_project_path(project).resolve()
+    except session_query.QueryError as e:
+        _fail(str(e))
+    try:
+        root = get_main_worktree_root(path)
+    except GitError:
+        debug.log("cli.enter_project", outcome="not-a-repo", path=debug.rp(path))
+        _fail(f"{path} is not inside a git repository")
+    try:
+        get_repo_root()
+        moved = False
+    except GitError:
+        os.chdir(root)
+        moved = True
+    debug.log("cli.enter_project", outcome="ok", moved=moved, path=debug.rp(path))
+    return str(path)
 
 
 def _run_open_command(args: argparse.Namespace) -> None:
@@ -9383,8 +9415,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "launch options."
         ),
         usage=(
-            "fujimoto new TITLE [--base BRANCH | --current] [--prompt TEXT] "
-            "[--parent NAME] [--detach] [-- CLAUDE_ARGS...]"
+            "fujimoto new TITLE [--base BRANCH | --current] "
+            "[--project NAME|PATH] [--prompt TEXT] [--parent NAME] "
+            "[--detach] [-- CLAUDE_ARGS...]"
         ),
     )
     new.add_argument("title", help="Session title, e.g. fix-unit-tests")
@@ -9397,7 +9430,15 @@ def _build_parser() -> argparse.ArgumentParser:
     base_group.add_argument(
         "--current",
         action="store_true",
-        help="Start from the current branch",
+        help="Start from the current branch (with --project PATH, the one there)",
+    )
+    new.add_argument(
+        "--project",
+        metavar="NAME|PATH",
+        help=(
+            "Create it in this project: a path inside it, or a name under "
+            "$FUJIMOTO_GIT_ROOT (default: the current repo)"
+        ),
     )
     new.add_argument(
         "--prompt",
@@ -9469,7 +9510,10 @@ def _add_chat_command(sub: argparse._SubParsersAction) -> None:
     chat.add_argument(
         "--project",
         metavar="NAME|PATH",
-        help="The project to chat about (default: the current repo)",
+        help=(
+            "The project to chat about: a path inside it, or a name under "
+            "$FUJIMOTO_GIT_ROOT (default: the current repo)"
+        ),
     )
     chat.add_argument("--prompt", metavar="TEXT", help="First message to send")
     chat.add_argument(
@@ -9572,6 +9616,9 @@ def main() -> None:
     if args.command == "resume":
         # Before the prerequisite check, which needs the cwd to be a repo.
         _enter_session_checkout(args.session)
+    if args.command in ("new", "chat") and args.project:
+        # Likewise: `--project` stands in for being in a repo.
+        args.project = _enter_project(args.project)
 
     try:
         issues = _check_prerequisites()
