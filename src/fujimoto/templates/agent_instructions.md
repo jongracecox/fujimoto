@@ -194,9 +194,14 @@ shows the `fujimoto resume` command to copy.
 ```sh
 fujimoto new fix-flaky-test --detach --parent <your peer name> \
   --prompt "..." -- --name fix-flaky-test
+fujimoto new fix-flaky-test --project other-repo --detach ...   # in another repo
 ```
 
-Creates a worktree and starts a session in it. The JSON includes its tmux
+Creates a worktree and starts a session in it. It uses the repo containing the
+current directory; `--project NAME|PATH` picks another (a path inside it, or a
+name under `$FUJIMOTO_GIT_ROOT`) and works from any directory, so there is no
+need to `cd` first. With `--current`, the branch is the one checked out at that
+path. The JSON includes its tmux
 session and id, and `-- --name` sets the peer name you will message it at.
 Add `-- --model sonnet` to choose its model; otherwise the configured
 default model applies (see below).
@@ -427,7 +432,8 @@ Each of these is a starting point. Combine the commands as the question needs.
   diff. It starts without your assumptions, so give it the material rather
   than your conclusion.
 - **Ask about another repo.** `chat --project NAME` answers from that repo's
-  code and docs without you leaving your own.
+  code and docs without you leaving your own. `new --project NAME` starts work
+  there.
 - **Ask about work in progress.** `chat --in <worktree>` reads a worktree's
   uncommitted state without interrupting the session working there.
 - **Broker between sessions.** A `chat` session can `search`, `log` and

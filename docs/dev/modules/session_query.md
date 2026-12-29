@@ -167,7 +167,7 @@
   metadata header.
 - `relative_time` lives here (re-exported into `cli.py` as `_relative_time`)
   so the query module does not import the TUI.
-- Instrumented as `query.scope` (`via=cwd|path|git-root|all|all-outside-repo`), `query.list`, `query.locate` (`outcome=layout|deleted-layout|deleted-unknown|not-a-repo`), `query.worktrees` (`existing`/`deleted`), `query.search`,
+- Instrumented as `query.scope` (`via=cwd|project|all|all-outside-repo`), `query.project_path` (`via=path|git-root|unknown`), `query.list`, `query.locate` (`outcome=layout|deleted-layout|deleted-unknown|not-a-repo`), `query.worktrees` (`existing`/`deleted`), `query.search`,
   `query.activity` (capped, with the matching rule as `reason=`),
   `query.locate`, `query.log_resolve` (`via=path|exact|prefix`) and
   `query.log`; `claude.live_sessions` reports `live`/`stale`/`unreadable`

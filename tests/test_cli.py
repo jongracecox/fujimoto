@@ -400,7 +400,7 @@ class TestNewSubcommand:
     ) -> None:
         mock_new, mock_app, mock_launch = self._run(monkeypatch, ["new", "fix"])
         mock_new.assert_called_once_with(
-            "fix", base=None, current=False, claude_args=None, parent=None
+            "fix", base=None, current=False, claude_args=None, parent=None, cwd=None
         )
         assert mock_launch.call_args.args[1] == Path("/tmp/wt")
         assert mock_launch.call_args.kwargs["attach"] is True
@@ -509,6 +509,7 @@ class TestNewSubcommand:
             current=False,
             claude_args=("--model", "opus"),
             parent=None,
+            cwd=None,
         )
 
     def test_current(self, monkeypatch: pytest.MonkeyPatch) -> None:
