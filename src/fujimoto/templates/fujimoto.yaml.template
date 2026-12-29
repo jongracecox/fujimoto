@@ -103,7 +103,7 @@
 # `claude_args` above) already set one. Overrides `model` in the global config
 # (~/.config/fujimoto/config.yaml). Without it, claude starts on whatever model
 # was last picked with /model in *any* session.
-# Set it with: fujimoto config set model opus --project
+# Set it with: fujimoto config set model opus --local
 # model: opus
 
 # ---------------------------------------------------------------------------

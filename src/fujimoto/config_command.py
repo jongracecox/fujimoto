@@ -49,6 +49,11 @@ class Scope(StrEnum):
     GLOBAL = "global"
     PROJECT = "project"
 
+    @property
+    def flag(self) -> str:
+        """The command-line flag that selects this scope."""
+        return "--local" if self is Scope.PROJECT else "--global"
+
 
 def _parse_model(text: str) -> object:
     value = text.strip()
@@ -289,7 +294,10 @@ def find_project_root(cwd: Path | None = None) -> Path | None:
 def _require_project_root(cwd: Path | None) -> Path:
     root = find_project_root(cwd)
     if root is None:
-        raise ConfigError("not in a git repository: --project needs one")
+        raise ConfigError(
+            "not in a git repository: project config needs one "
+            "(name it with --project NAME|PATH)"
+        )
     return root
 
 
@@ -349,7 +357,7 @@ def spec_for(key: str) -> KeySpec:
 
 def _check_scope(spec: KeySpec, scope: Scope) -> None:
     if scope not in spec.scopes:
-        allowed = " or ".join(f"--{s.value}" for s in spec.scopes)
+        allowed = " or ".join(s.flag for s in spec.scopes)
         raise ConfigError(f"{spec.name} can only be set with {allowed}")
 
 
@@ -463,7 +471,10 @@ def format_report(report: ConfigReport) -> str:
         if state.error:
             lines.append("")
             lines.extend(f"  ! {line}" for line in state.error.splitlines())
-    lines += ["", "Keys (set with: fujimoto config set KEY VALUE --global|--project)"]
+    lines += [
+        "",
+        "Keys (set with: fujimoto config set KEY VALUE --local|--global)",
+    ]
     for entry in report.keys:
         spec = entry.spec
         value, source = entry.effective

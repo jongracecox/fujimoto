@@ -183,7 +183,7 @@ class TestGetSetUnset:
         [
             ("bogus", "x", cc.Scope.GLOBAL, "unknown config key"),
             ("quick_terminal", "true", cc.Scope.PROJECT, "--global"),
-            ("claude_args", "x", cc.Scope.GLOBAL, "--project"),
+            ("claude_args", "x", cc.Scope.GLOBAL, "--local"),
             ("quick_terminal", "maybe", cc.Scope.GLOBAL, "true/false"),
             ("model", "  ", cc.Scope.GLOBAL, "must not be empty"),
             ("on_error", "explode", cc.Scope.PROJECT, "abort, continue"),
@@ -269,7 +269,7 @@ class TestCli:
         assert out.startswith("Not set: model")
 
     def test_get_unset_exits_1(self, repo: Path, monkeypatch, capsys) -> None:
-        code, out, _ = self.run(monkeypatch, capsys, "get", "model", "--project")
+        code, out, _ = self.run(monkeypatch, capsys, "get", "model", "--local")
         assert (code, out) == (1, "")
         code, out, _ = self.run(monkeypatch, capsys, "get", "model", "--json")
         assert code == 1 and json.loads(out)["value"] is None
@@ -284,7 +284,7 @@ class TestCli:
             capsys,
             "set",
             "claude_args",
-            "--project",
+            "--local",
             "--",
             "--verbose",
             "a b",
@@ -295,7 +295,9 @@ class TestCli:
 
     def test_value_twice_is_an_error(self, repo: Path, monkeypatch, capsys) -> None:
         code, _, err = self.run(
-            monkeypatch, capsys, "set", "claude_args", "x", "--project", "--", "y"
+            monkeypatch,
+            capsys,
+            *("set", "claude_args", "x", "--local", "--", "y"),
         )
         assert code == 1 and "before or after --" in err
 
