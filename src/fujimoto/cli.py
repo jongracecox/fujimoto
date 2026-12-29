@@ -6894,12 +6894,13 @@ def _start_launch(target: LaunchTarget, *, attach: bool = True) -> str | None:
 
 
 def _create_config(root: Path | None = None) -> None:
-    """Scaffold a `.fujimoto.yaml` at the repo root (used by --create-config).
+    """Scaffold a `.fujimoto.yaml` in the main clone (used by --create-config).
 
-    `root` is the main clone `--project` named; without it, the current repo.
+    `root` is the main clone `--project` named; without it, the current repo's.
+    Never a worktree's own root: the file is only read from the main clone.
     """
     try:
-        repo_root = root or get_repo_root()
+        repo_root = root or get_main_worktree_root()
         dest = write_config_template(repo_root)
     except (ConfigError, GitError) as e:
         print(f"fujimoto: {e}", file=sys.stderr)
@@ -9402,7 +9403,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--create-config",
         action="store_true",
-        help="Write a commented .fujimoto.yaml template to the repo root and exit",
+        help="Write a commented .fujimoto.yaml template to the main clone and exit",
     )
     # Its own dest: a subcommand's `--project` would overwrite this one.
     parser.add_argument(
