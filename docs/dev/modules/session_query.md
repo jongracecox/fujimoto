@@ -130,6 +130,15 @@
   *in the role-filtered list*, recording `breaks` (indices printed after a
   gap, drawn as `⋯`), then `--head`/`--tail`. `total` is the role-filtered
   count; `matched` the grep count.
+- **Clipping, `full` and `index`.** Messages are selected on their whole text
+  (`_whole_text`, so `--grep` finds what `search --raw` finds) and clipped only
+  when shown: `_shown_message` swaps in the full text, or adds the parser's
+  note after the `…`. Raw lines work the same way (`_shown_line`). `index=N`
+  (`_pick`) returns one message, unclipped, before the role filter. It exists
+  because `--after N-1 --head 1` applies that filter, so it silently returned a
+  *different* message when #N was injected. It is an error with any other
+  selecting option, and when out of range. `summary` still takes its links from
+  the clipped text and rejects `full`.
 - **Incremental reads** (for an agent waiting on a reply). Every report
   carries `cursor`, the index of the transcript's last message (or raw line);
   `after=N` keeps only indices above N. `reply_to=ID` (`_reply_span`) finds

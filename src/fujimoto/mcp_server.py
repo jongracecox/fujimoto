@@ -41,6 +41,10 @@ SUBPROCESS_TIMEOUT = 180.0
 # A read with no window would hand the client a whole transcript.
 DEFAULT_TAIL = 40
 MAX_WAIT = 120.0
+# The longest result `full` may return. One tool result can be megabytes, so
+# even a windowed read could flood the client; past this it's told to narrow.
+# A single message asked for by index is never refused.
+MAX_FULL_CHARS = 100_000
 # How long a start with a prompt waits for Claude's first transcript line.
 START_WAIT = 10.0
 
@@ -57,7 +61,8 @@ and to steer them.
   `fields`, only when you need exact values.
 - read_transcript with summary=true is the cheap first look at a session;
   then tail/grep for detail. `cursor` in a result can be passed back as
-  `after` to read only what is new.
+  `after` to read only what is new. Long tool inputs and results are clipped
+  ("20 of 150 lines shown"): index=148 reads message #148 whole.
 - send_message reaches one running session; it acts on it at its next safe
   stopping point. Note the returned id, then follow_message(id, wait=60) for
   delivery, reply and whether the session is blocked on the user (or
@@ -278,6 +283,19 @@ def search_sessions(
     return _text(session_query.format_search(report))
 
 
+def _too_long(report: session_query.LogReport, size: int) -> str:
+    """Why a `full` read was refused: what is big in it, and how to narrow."""
+    items = [(i, len(m.text)) for i, m in report.messages or ()]
+    items += [(i, len(line)) for i, line in report.lines or ()]
+    biggest = sorted(items, key=lambda item: -item[1])[:3]
+    sizes = ", ".join(f"#{i} ({n:,})" for i, n in biggest)
+    return (
+        f"the full result is {size:,} characters (limit {MAX_FULL_CHARS:,}); "
+        f"largest messages: {sizes}. Read one with index=N, narrow with "
+        "grep/head/tail/after/roles, or drop full"
+    )
+
+
 def read_transcript(
     session: str,
     summary: bool = False,
@@ -293,6 +311,8 @@ def read_transcript(
     wait: float = 0.0,
     fields: Sequence[str] | None = None,
     format: Format = "text",
+    index: int | None = None,
+    full: bool = False,
     *,
     sleep: Callable[[float], None] | None = None,
 ) -> Result:
@@ -312,6 +332,7 @@ def read_transcript(
         or tail is not None
         or after is not None
         or reply_to is not None
+        or index is not None
     )
     if not windowed:
         tail = DEFAULT_TAIL
@@ -341,15 +362,29 @@ def read_transcript(
                 summary=summary,
                 after=after,
                 reply_to=reply_to,
+                index=index,
+                full=full,
             ),
             wait=wait,
             **extra,
         )
     except session_query.QueryError as e:
         raise FujimotoToolError(str(e)) from e
-    if format == "json" or picked:
-        return session_query.log_json(report, picked)
-    return _text(session_query.format_log(report))
+    # Not through `_text`: a transcript has no CLI hints of its own, and a
+    # message quoting one ("Next: …") must come back whole.
+    result: Result = (
+        session_query.log_json(report, picked)
+        if format == "json" or picked
+        else session_query.format_log(report)
+    )
+    if full and index is None:
+        size = len(
+            result if isinstance(result, str) else session_query.dump_json(result)
+        )
+        if size > MAX_FULL_CHARS:
+            debug.log("mcp.full_refused", size=size, shown=report.shown)
+            raise FujimotoToolError(_too_long(report, size))
+    return result
 
 
 def listening_sessions() -> dict[str, object]:
@@ -772,11 +807,17 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         wait: float = 0.0,
         fields: list[str] | None = None,
         format: Format = "text",
+        index: int | None = None,
+        full: bool = False,
     ) -> Result:
         """One session's transcript. `session` is an id, id prefix or peer
         name. summary=true gives the first prompt, the final exchange and
-        links. With no summary/grep/head/tail/after/reply_to, the last 40
-        messages. `roles` picks from user, assistant, thinking, tool_use,
+        links. With no summary/grep/head/tail/after/reply_to/index, the last
+        40 messages. Tool inputs and results are clipped to 20 lines or 2,000
+        characters, marked "… (20 of 150 lines shown)"; grep still searches
+        the whole text. index=N returns just message #N, whole: use it to read
+        a clipped one. full=true clips nothing in the messages selected, and
+        fails if that is over 100,000 characters. `roles` picks from user, assistant, thinking, tool_use,
         tool_result, injected. `after` takes the `cursor` of an earlier read;
         `reply_to` takes a send_message id; `wait` (seconds, max 120)
         re-reads until something arrives. `fields` (e.g. ["cursor",
@@ -799,6 +840,8 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
                 wait,
                 fields,
                 format,
+                index,
+                full,
             ),
         )
 

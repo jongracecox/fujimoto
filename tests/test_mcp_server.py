@@ -139,6 +139,7 @@ class TestReadTools:
             {"head": 3},
             {"after": 4},
             {"reply_to": "m1"},
+            {"index": 5},
         ],
     )
     def test_read_window_given_keeps_everything_else(self, kwargs: dict) -> None:
@@ -193,6 +194,50 @@ class TestReadTools:
         assert isinstance(text, str) and "fix the bug" in text
         assert text.startswith("# session conv")
         assert cut == {"session_id": "conv", "cursor": 0}
+
+    def test_full_read(self, tmp_path: Path) -> None:
+        """Whole payloads come back, but not a flood of them by accident."""
+        small = "\n".join([*(f"line {i}" for i in range(50)), "Next: keep me"])
+        big = "y" * (mcp_server.MAX_FULL_CHARS + 1)
+        log = tmp_path / "conv.jsonl"
+        log.write_text(
+            "\n".join(
+                json.dumps(
+                    {
+                        "type": "user",
+                        "message": {"content": [{"type": "tool_result", "content": c}]},
+                    }
+                )
+                for c in (small, big)
+            )
+        )
+        ref = str(log)
+        with patch.object(
+            session_query.ActivityIndex,
+            "gather",
+            return_value=session_query.ActivityIndex([], {}, {}),
+        ):
+            clipped = mcp_server.read_transcript(ref)
+            assert isinstance(clipped, str)
+            assert "… (20 of 51 lines shown)" in clipped
+            whole = mcp_server.read_transcript(ref, full=True, head=1)
+            assert isinstance(whole, str) and whole.endswith(small)
+            for format in ("text", "json"):
+                with pytest.raises(FujimotoToolError, match=r"#1 \(100,001\), #0"):
+                    mcp_server.read_transcript(ref, full=True, format=format)
+            # Only what is returned counts.
+            assert mcp_server.read_transcript(ref, full=True, fields=["cursor"])
+            one = mcp_server.read_transcript(ref, index=1)
+            assert isinstance(one, str) and big in one
+            with pytest.raises(FujimotoToolError, match="no message #9"):
+                mcp_server.read_transcript(ref, index=9)
+
+    def test_full_read_of_a_raw_fallback_is_limited_too(self, tmp_path: Path) -> None:
+        log = tmp_path / "broken.jsonl"
+        long = "z" * mcp_server.MAX_FULL_CHARS
+        log.write_text(f'{{"type": "user", "message": "a"}}\n{long}\n')
+        with pytest.raises(FujimotoToolError, match=r"#1 \(100,000\), #0"):
+            mcp_server.read_transcript(str(log), full=True)
 
     def test_list_text_default_drops_cli_hints(self) -> None:
         with (

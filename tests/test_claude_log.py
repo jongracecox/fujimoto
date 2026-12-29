@@ -757,6 +757,28 @@ class TestReadTranscript:
         assert text.endswith("…")
         assert len(text) < 2100
 
+    def test_clipped_messages_carry_the_whole_text(self, tmp_path: Path) -> None:
+        body = "\n".join(f"line {i}" for i in range(50))
+        blocks = [
+            {"type": "tool_use", "name": "Write", "input": {"content": body}},
+            {"type": "tool_result", "content": body},
+            {"type": "tool_result", "content": "\n" * 30 + "end"},
+            {"type": "tool_result", "content": "short"},
+        ]
+        log = tmp_path / "s.jsonl"
+        log.write_text(_line({"type": "user", "message": {"content": blocks}}))
+        use, result, blank, short = read_transcript(log)
+        assert use.clipped is not None and result.clipped is not None
+        assert use.clipped.full == f"Write\ncontent: {body}"
+        assert result.clipped.full == body
+        assert result.clipped.note == "20 of 50 lines shown"
+        assert result.text.endswith("line 19\n…")
+        # Clipped down to nothing visible, but still a message: indices must
+        # not depend on whether the text is read clipped or whole.
+        assert blank.text == "…"
+        assert blank.clipped is not None and blank.clipped.full == "end"
+        assert short.clipped is None
+
 
 class TestTranscriptToolIds:
     def test_tool_ids_are_carried_for_pairing(self, tmp_path: Path) -> None:
@@ -986,6 +1008,7 @@ class TestReadRawTranscript:
         line = read_raw_transcript(log)[0]
         assert len(line) < 2100
         assert line.endswith("…")
+        assert len(read_raw_transcript(log, full=True)[0]) == 5011
 
     def test_undecodable_bytes_do_not_raise(self, tmp_path: Path) -> None:
         log = tmp_path / "s.jsonl"

@@ -1078,6 +1078,123 @@ class TestGrep:
         assert lines[-3:] == ["needle", "⋯", "needle"]
 
 
+class TestFullAndIndex:
+    """Long tool payloads: clipped by default, whole on request."""
+
+    BODY = "\n".join(f"line {i}" for i in range(150))
+
+    @pytest.fixture
+    def tools(self, tmp_path: Path) -> Path:
+        content = [
+            {
+                "type": "tool_use",
+                "id": "t",
+                "name": "Write",
+                "input": {"content": self.BODY},
+            },
+            {"type": "tool_result", "tool_use_id": "t", "content": self.BODY},
+        ]
+        return _raw_log(
+            tmp_path,
+            "tools",
+            [
+                {"type": "user", "message": {"content": "<system-reminder>x"}},
+                {"type": "user", "message": {"content": content}},
+                {"type": "assistant", "message": {"content": "done"}},
+            ],
+        )
+
+    def _texts(self, report: session_query.LogReport) -> dict[int, str]:
+        return {i: m.text for i, m in report.messages or ()}
+
+    def test_clipped_by_default_saying_how_much(self, tools: Path) -> None:
+        report = load_log("tools", activity=_index())
+        texts = self._texts(report)
+        for i in (1, 2):
+            assert texts[i].endswith("\n… (20 of 150 lines shown)")
+            assert "line 20\n" not in texts[i]
+        assert "… (20 of 150 lines shown)" in format_log(report)
+
+    def test_full(self, tools: Path) -> None:
+        report = load_log("tools", full=True, activity=_index())
+        assert self._texts(report) == {
+            1: f"Write\ncontent: {self.BODY}",
+            2: self.BODY,
+            3: "done",
+        }
+        assert self.BODY in format_log(report)
+        messages = log_json(report)["messages"]
+        assert isinstance(messages, list)
+        assert messages[1]["text"] == self.BODY
+
+    def test_grep_looks_past_the_clip(self, tools: Path) -> None:
+        report = load_log("tools", grep="line 149", activity=_index())
+        assert report.matched == 2
+        assert all("line 149" not in t for t in self._texts(report).values())
+        report = load_log("tools", grep="line 149", full=True, activity=_index())
+        assert all("line 149" in t for t in self._texts(report).values())
+
+    def test_index_is_one_whole_message(self, tools: Path) -> None:
+        report = load_log("tools", index=2, activity=_index())
+        assert self._texts(report) == {2: self.BODY}
+        assert format_log(report).splitlines()[0].endswith("4 messages, showing 1")
+
+    def test_index_ignores_the_role_filter(self, tools: Path) -> None:
+        report = load_log("tools", index=0, activity=_index())
+        assert [(i, m.role) for i, m in report.messages or ()] == [(0, "injected")]
+
+    @pytest.mark.parametrize("index", [4, -1])
+    def test_index_out_of_range(self, tools: Path, index: int) -> None:
+        with pytest.raises(QueryError, match=rf"no message #{index}: .* #3"):
+            load_log("tools", index=index)
+
+    def test_index_in_an_empty_transcript(self, tmp_path: Path) -> None:
+        log = tmp_path / "empty.jsonl"
+        log.write_text("\n")
+        with pytest.raises(QueryError, match="transcript is empty"):
+            load_log(str(log), index=0)
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"summary": True},
+            {"grep": "x"},
+            {"head": 1},
+            {"tail": 0},
+            {"roles": ["user"]},
+            {"after": 0},
+            {"reply_to": "m"},
+        ],
+    )
+    def test_index_stands_alone(self, kwargs: dict) -> None:
+        with pytest.raises(QueryError, match="index picks one message"):
+            load_log("tools", index=1, **kwargs)
+
+    def test_full_summary_rejected(self) -> None:
+        with pytest.raises(QueryError, match="full can't be combined with summary"):
+            load_log("tools", summary=True, full=True)
+
+    def test_summary_links_still_come_from_clipped_text(self, tmp_path: Path) -> None:
+        url = "https://github.com/o/r/pull/7"
+        body = f"{self.BODY}\n{url}"
+        entry = {"type": "tool_result", "content": body}
+        _raw_log(tmp_path, "s", [{"type": "user", "message": {"content": [entry]}}])
+        report = load_log("s", summary=True, activity=_index())
+        assert report.summary is not None and report.summary.links == ()
+
+    def test_raw_lines(self, tmp_path: Path) -> None:
+        log = tmp_path / "broken.jsonl"
+        long = "x" * 3000 + "needle"
+        log.write_text(f'{{"type": "user", "message": "a"}}\n{long}\n')
+        ((_, line),) = load_log(str(log), grep="needle").lines or ()
+        assert line.endswith("x … (2,000 of 3,006 characters shown)")
+        assert load_log(str(log), full=True).lines == (
+            (0, '{"type": "user", "message": "a"}'),
+            (1, long),
+        )
+        assert load_log(str(log), index=1).lines == ((1, long),)
+
+
 # -- Summary and links --
 
 

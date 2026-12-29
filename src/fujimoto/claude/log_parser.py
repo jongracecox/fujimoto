@@ -681,6 +681,14 @@ def _parse_timestamp(raw: str) -> datetime:
 
 
 @dataclass(frozen=True)
+class Clipped:
+    """What clipping took out of a message's text."""
+
+    full: str  # the message's text, unclipped
+    note: str  # how much was kept, e.g. "20 of 150 lines shown"
+
+
+@dataclass(frozen=True)
 class TranscriptMessage:
     """One renderable message from a Claude session transcript."""
 
@@ -692,6 +700,8 @@ class TranscriptMessage:
     # blocks followed by several results, where position alone would mis-pair
     # them.
     tool_id: str | None = None
+    # Set when `text` is a clipped tool payload.
+    clipped: Clipped | None = None
 
 
 # Tool inputs and results are frequently enormous (whole files, long diffs).
@@ -700,18 +710,32 @@ _MAX_BLOCK_CHARS = 2000
 _MAX_BLOCK_LINES = 20
 
 
-def _clip(text: str) -> str:
-    """Clip a long tool payload down to something readable."""
-    lines = text.splitlines()
-    clipped = False
+def _clip(payload: str) -> tuple[str, str | None]:
+    """Clip a long tool payload down to something readable.
+
+    Returns the text and, if anything was cut, a note saying how much is left.
+
+    >>> _clip("short")
+    ('short', None)
+    >>> _clip("x\\n" * 150)[1]
+    '20 of 150 lines shown'
+    >>> _clip("x" * 5000)[1]
+    '2,000 of 5,000 characters shown'
+    """
+    lines = payload.splitlines()
+    note = None
     if len(lines) > _MAX_BLOCK_LINES:
+        note = f"{_MAX_BLOCK_LINES} of {len(lines):,} lines shown"
         lines = lines[:_MAX_BLOCK_LINES]
-        clipped = True
     text = "\n".join(lines)
     if len(text) > _MAX_BLOCK_CHARS:
+        note = _chars_note(_MAX_BLOCK_CHARS, len(payload))
         text = text[:_MAX_BLOCK_CHARS]
-        clipped = True
-    return f"{text.rstrip()}\n…" if clipped else text
+    return (f"{text.rstrip()}\n…" if note else text), note
+
+
+def _chars_note(shown: int, total: int) -> str:
+    return f"{shown:,} of {total:,} characters shown"
 
 
 def _block_text(block: dict) -> str:
@@ -734,7 +758,15 @@ def _block_text(block: dict) -> str:
 _MAX_RAW_LINE_CHARS = 2000
 
 
-def read_raw_transcript(jsonl_path: Path) -> list[str]:
+def clip_raw_line(line: str) -> tuple[str, str | None]:
+    """Clip one raw line; like `_clip`, returns the text and a note if cut."""
+    if len(line) <= _MAX_RAW_LINE_CHARS:
+        return line, None
+    text = line[:_MAX_RAW_LINE_CHARS].rstrip() + " …"
+    return text, _chars_note(_MAX_RAW_LINE_CHARS, len(line))
+
+
+def read_raw_transcript(jsonl_path: Path, *, full: bool = False) -> list[str]:
     """The log's lines as written, for when structuring them fails.
 
     Claude's entry shapes evolve, so a log the parser chokes on is a question
@@ -742,7 +774,7 @@ def read_raw_transcript(jsonl_path: Path) -> list[str]:
     readable (and searchable) instead of turning it into an error screen.
     Raises ClaudeLogError if the file cannot be read at all — there is nothing
     to fall back *to* in that case. Blank lines are dropped and very long ones
-    clipped; see `TestReadRawTranscript` for the details.
+    clipped unless `full`; see `TestReadRawTranscript` for the details.
     """
     try:
         text = jsonl_path.read_text(errors="replace")
@@ -755,9 +787,9 @@ def read_raw_transcript(jsonl_path: Path) -> list[str]:
         line = raw.strip()
         if not line:
             continue
-        if len(line) > _MAX_RAW_LINE_CHARS:
-            line = line[:_MAX_RAW_LINE_CHARS].rstrip() + " …"
-            clipped += 1
+        if not full:
+            line, note = clip_raw_line(line)
+            clipped += note is not None
         lines.append(line)
     debug.log(
         "claude.read_raw",
@@ -773,8 +805,9 @@ def read_transcript(jsonl_path: Path) -> list[TranscriptMessage]:
     """Read a Claude session log into an ordered list of messages.
 
     Sidechain (sub-agent) and meta entries are skipped, as are entries whose
-    type the parser does not recognize. Raises ClaudeLogError if the file
-    cannot be read.
+    type the parser does not recognize. Long tool payloads are clipped in
+    `text`; `clipped` then holds the whole text. Raises ClaudeLogError if the
+    file cannot be read.
     """
     try:
         text = jsonl_path.read_text()
@@ -832,21 +865,25 @@ def read_transcript(jsonl_path: Path) -> list[TranscriptMessage]:
             elif block_type == "tool_use":
                 name = block.get("name", "tool")
                 params = block.get("input")
-                summary = ""
+                payload = ""
                 if isinstance(params, dict):
-                    summary = _clip(
-                        "\n".join(f"{k}: {v}" for k, v in params.items())
-                    ).strip()
+                    payload = "\n".join(f"{k}: {v}" for k, v in params.items())
+                summary, note = _clip(payload)
+                summary = summary.strip()
                 body = f"{name}\n{summary}" if summary else str(name)
+                clipped = Clipped(f"{name}\n{payload.strip()}", note) if note else None
                 messages.append(
-                    TranscriptMessage("tool_use", body, ts, block.get("id"))
+                    TranscriptMessage("tool_use", body, ts, block.get("id"), clipped)
                 )
             elif block_type == "tool_result":
-                body = _clip(_block_text(block)).strip()
+                payload = _block_text(block)
+                body, note = _clip(payload)
+                body = body.strip()
                 if body:
+                    clipped = Clipped(payload.strip(), note) if note else None
                     messages.append(
                         TranscriptMessage(
-                            "tool_result", body, ts, block.get("tool_use_id")
+                            "tool_result", body, ts, block.get("tool_use_id"), clipped
                         )
                     )
 
