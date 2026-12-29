@@ -7732,20 +7732,27 @@ def _run_config_command(
 ) -> None:
     """`fujimoto config`: list, get, set and unset global/project config.
 
-    `rest` is whatever followed `--`: `config set claude_args --project --
-    --verbose` passes a value that argparse would otherwise read as a flag.
+    `rest` is whatever followed `--`: `config set claude_args --local
+    -- --verbose` passes a value that argparse would otherwise read as a flag.
     """
     action = args.config_action or "list"
     scope = config_command.Scope(args.scope) if args.scope else None
+    debug.log(
+        "cli.config",
+        action=action,
+        scope=scope.value if scope else "none",
+        named_repo=args.project is not None,
+    )
+    cwd = None if args.project is None else _project_checkout(args.project)[0]
     try:
         if action == "list":
-            report = config_command.build_report()
+            report = config_command.build_report(cwd)
             if args.json:
                 print(json.dumps(config_command.report_json(report), indent=2))
             else:
                 print(config_command.format_report(report))
         elif action == "get":
-            value, source = config_command.get_value(args.key, scope)
+            value, source = config_command.get_value(args.key, scope, cwd)
             if args.json:
                 print(
                     json.dumps(
@@ -7762,16 +7769,16 @@ def _run_config_command(
                 _finish_debug_log()
                 sys.exit(1)  # unset, like `git config`
         else:
-            assert scope is not None  # argparse requires --global/--project
+            assert scope is not None  # argparse requires --local/--global
             if action == "set":
                 if (args.value is None) == (rest is None):
                     raise ConfigError("give the value either before or after --")
                 value = args.value if rest is None else shlex.join(rest)
-                result = config_command.set_value(args.key, value, scope)
+                result = config_command.set_value(args.key, value, scope, cwd)
                 verb = "Set" if result.changed else "Unchanged:"
                 print(f"{verb} {args.key} in {result.path}")
             else:
-                result = config_command.unset_value(args.key, scope)
+                result = config_command.unset_value(args.key, scope, cwd)
                 verb = "Removed" if result.changed else "Not set:"
                 print(f"{verb} {args.key} in {result.path}")
     except ConfigError as e:
@@ -7952,6 +7959,19 @@ def _enter_session_checkout(ref: str) -> None:
     os.chdir(checkout)
 
 
+def _project_checkout(project: str) -> tuple[Path, Path]:
+    """A `--project NAME|PATH` value as `(absolute path, main clone)`, or exit 1."""
+    try:
+        path = session_query.resolve_project_path(project).resolve()
+    except session_query.QueryError as e:
+        _fail(str(e))
+    try:
+        return path, get_main_worktree_root(path)
+    except GitError:
+        debug.log("cli.project_checkout", outcome="not-a-repo", path=debug.rp(path))
+        _fail(f"{path} is not inside a git repository")
+
+
 def _enter_project(project: str) -> str:
     """Let `new` and `chat` with `--project` run from any directory.
 
@@ -7960,22 +7980,14 @@ def _enter_project(project: str) -> str:
     else it moves into the project's main clone. Returns the project as an
     absolute path, since a relative one would stop resolving after the move.
     """
-    try:
-        path = session_query.resolve_project_path(project).resolve()
-    except session_query.QueryError as e:
-        _fail(str(e))
-    try:
-        root = get_main_worktree_root(path)
-    except GitError:
-        debug.log("cli.enter_project", outcome="not-a-repo", path=debug.rp(path))
-        _fail(f"{path} is not inside a git repository")
+    path, root = _project_checkout(project)
     try:
         get_repo_root()
         moved = False
     except GitError:
         os.chdir(root)
         moved = True
-    debug.log("cli.enter_project", outcome="ok", moved=moved, path=debug.rp(path))
+    debug.log("cli.enter_project", moved=moved, path=debug.rp(path))
     return str(path)
 
 
@@ -8289,6 +8301,11 @@ def _add_config_commands(sub: argparse._SubParsersAction) -> None:
             "environment variables."
         ),
     )
+    project_help = (
+        "The repo whose project config to use: a path inside it, or a name "
+        "under $FUJIMOTO_GIT_ROOT (default: the current repo)"
+    )
+    config.add_argument("--project", metavar="NAME|PATH", help=project_help)
     config.add_argument("--json", action="store_true", help="Print JSON")
     config.set_defaults(scope=None)
     actions = config.add_subparsers(dest="config_action")
@@ -8297,9 +8314,22 @@ def _add_config_commands(sub: argparse._SubParsersAction) -> None:
     listing.add_argument(
         "--json", action="store_true", default=argparse.SUPPRESS, help="Print JSON"
     )
+    listing.add_argument(
+        "--project",
+        metavar="NAME|PATH",
+        default=argparse.SUPPRESS,
+        help=project_help,
+    )
 
     def scope_flags(parser: argparse.ArgumentParser, *, required: bool) -> None:
         group = parser.add_mutually_exclusive_group(required=required)
+        group.add_argument(
+            "--local",
+            dest="scope",
+            action="store_const",
+            const="project",
+            help="The project's .fujimoto.yaml (in the main clone)",
+        )
         group.add_argument(
             "--global",
             dest="scope",
@@ -8307,20 +8337,23 @@ def _add_config_commands(sub: argparse._SubParsersAction) -> None:
             const="global",
             help="The global config (~/.config/fujimoto/config.yaml)",
         )
-        group.add_argument(
+        parser.add_argument(
             "--project",
-            dest="scope",
-            action="store_const",
-            const="project",
-            help="The project's .fujimoto.yaml (in the main clone)",
+            metavar="NAME|PATH",
+            default=argparse.SUPPRESS,
+            help=project_help,
         )
 
     get = actions.add_parser(
         "get",
         help="Print a key's value (exit 1 if unset)",
         description=(
-            "Print a key's value. Without --global/--project, prints the "
+            "Print a key's value. Without --local/--global, prints the "
             "effective value (project beats global). Exits 1 when unset."
+        ),
+        usage=(
+            "fujimoto config get KEY [--local | --global] "
+            "[--project NAME|PATH] [--json]"
         ),
     )
     get.add_argument("key")
@@ -8331,18 +8364,25 @@ def _add_config_commands(sub: argparse._SubParsersAction) -> None:
 
     set_ = actions.add_parser(
         "set",
-        help="Set a key (--global or --project)",
+        help="Set a key (--local or --global)",
         description=(
             "Set a key. A value that starts with - goes after --, e.g. "
-            "`fujimoto config set claude_args --project -- --verbose`."
+            "`fujimoto config set claude_args --local -- --verbose`."
         ),
-        usage="fujimoto config set KEY (VALUE | -- VALUE...) (--global | --project)",
+        usage=(
+            "fujimoto config set KEY (VALUE | -- VALUE...) "
+            "(--local | --global) [--project NAME|PATH]"
+        ),
     )
     set_.add_argument("key")
     set_.add_argument("value", nargs="?")
     scope_flags(set_, required=True)
 
-    unset = actions.add_parser("unset", help="Remove a key (--global or --project)")
+    unset = actions.add_parser(
+        "unset",
+        help="Remove a key (--local or --global)",
+        usage=("fujimoto config unset KEY (--local | --global) [--project NAME|PATH]"),
+    )
     unset.add_argument("key")
     scope_flags(unset, required=True)
 
@@ -9542,6 +9582,8 @@ def main() -> None:
         )
     if args.command == "new" and not slugify(args.title):
         parser.error("title must contain at least one letter or digit")
+    if args.command == "config" and args.project and args.scope == "global":
+        parser.error("--project names a repo, so it can't be used with --global")
     if args.debug or args.debug_redacted:
         _start_debug_log(redact=args.debug_redacted)
     if args.command == "pane":

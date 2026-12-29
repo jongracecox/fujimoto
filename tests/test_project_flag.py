@@ -1,4 +1,4 @@
-"""`--project NAME|PATH` on `fujimoto new` and `chat`, from any directory."""
+"""`--project NAME|PATH` on `new`, `chat` and `config`, from any directory."""
 
 from __future__ import annotations
 
@@ -209,3 +209,97 @@ def test_resolve_project_path_prefers_a_directory(repo, tmp_path, monkeypatch) -
     local = tmp_path / "elsewhere" / "proj"
     local.mkdir()
     assert session_query.resolve_project_path("proj").resolve() == local.resolve()
+
+
+class TestConfig:
+    """`--local`/`--global` say which file, `--project` says which repo."""
+
+    @pytest.mark.parametrize("form", ["name", "subdirectory", "relative"])
+    def test_set_get_unset_another_repo(self, form, repo, monkeypatch, capsys) -> None:
+        (repo / "sub").mkdir()
+        value = {
+            "name": "proj",
+            "subdirectory": str(repo / "sub"),
+            "relative": "../git/proj",
+        }[form]
+        where = ("--local", "--project", value)
+        code, _, err = _main(
+            monkeypatch, capsys, "config", "set", "model", "opus", *where
+        )
+        assert (code, err) == (0, "")
+        assert (repo / ".fujimoto.yaml").read_text().strip() == "model: opus"
+        code, out, _ = _main(monkeypatch, capsys, "config", "get", "model", *where)
+        assert (code, out.strip()) == (0, "opus")
+        code, _, _ = _main(monkeypatch, capsys, "config", "unset", "model", *where)
+        assert code == 0
+        assert "opus" not in (repo / ".fujimoto.yaml").read_text()
+
+    def test_worktree_path_means_the_main_clone(
+        self, repo, tmp_path, monkeypatch, capsys
+    ) -> None:
+        worktree = tmp_path / "wt"
+        _git(repo, "worktree", "add", "-q", "-b", "feature", str(worktree))
+        argv = ("set", "model", "opus", "--local", "--project", str(worktree))
+        assert _main(monkeypatch, capsys, "config", *argv)[0] == 0
+        assert (repo / ".fujimoto.yaml").exists()
+        assert not (worktree / ".fujimoto.yaml").exists()
+
+    def test_named_repo_beats_the_current_one(
+        self, repo, tmp_path, monkeypatch, capsys
+    ) -> None:
+        here = _repo(tmp_path / "git" / "here")
+        (here / ".fujimoto.yaml").write_text("model: sonnet\n")
+        (repo / ".fujimoto.yaml").write_text("model: opus\n")
+        monkeypatch.chdir(here)
+        argv = ("config", "get", "model", "--project", "proj")
+        assert _main(monkeypatch, capsys, *argv)[1].strip() == "opus"
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ("config", "--project", "proj", "--json"),
+            ("config", "list", "--project", "proj", "--json"),
+            ("config", "--project", "proj", "list", "--json"),
+        ],
+    )
+    def test_list(self, argv, repo, monkeypatch, capsys) -> None:
+        code, out, _ = _main(monkeypatch, capsys, *argv)
+        assert code == 0
+        path = json.loads(out)["files"]["project"]["path"]
+        assert Path(path) == repo.resolve() / ".fujimoto.yaml"
+
+    def test_unknown_repo(self, monkeypatch, capsys) -> None:
+        code, out, err = _main(monkeypatch, capsys, "config", "--project", "nope")
+        assert (code, out) == (1, "")
+        assert "unknown project 'nope'" in err
+
+    def test_naming_a_repo_does_not_imply_a_scope(
+        self, repo, monkeypatch, capsys
+    ) -> None:
+        argv = ("config", "set", "model", "opus", "--project", "proj")
+        code, _, err = _main(monkeypatch, capsys, *argv)
+        assert code == 2
+        assert "--local --global is required" in err
+        assert not (repo / ".fujimoto.yaml").exists()
+
+    def test_global_scope_takes_no_repo(self, repo, monkeypatch, capsys) -> None:
+        argv = ("config", "set", "model", "opus", "--global", "--project", "proj")
+        code, _, err = _main(monkeypatch, capsys, *argv)
+        assert code == 2
+        assert "can't be used with --global" in err
+
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ("set", "model", "opus", "--project"),
+            ("set", "claude_args", "--project", "--", "--verbose"),
+            ("set", "--project", "model", "opus"),
+            ("unset", "model", "--project"),
+            ("get", "model", "--project"),
+            ("list", "--project"),
+        ],
+    )
+    def test_project_always_needs_a_name(self, argv, repo, monkeypatch, capsys) -> None:
+        monkeypatch.chdir(repo)
+        assert _main(monkeypatch, capsys, "config", *argv)[0] == 2
+        assert not (repo / ".fujimoto.yaml").exists()

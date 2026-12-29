@@ -213,17 +213,21 @@ fujimoto config list                           # every key, set or not, plus env
 fujimoto config list --json
 fujimoto config get model                      # effective value; exit 1 if unset
 fujimoto config set model opus --global        # ~/.config/fujimoto/config.yaml
-fujimoto config set model sonnet --project     # the project's .fujimoto.yaml
-fujimoto config unset model --project
-fujimoto config set claude_args --project -- --verbose  # a value starting with -
+fujimoto config set model sonnet --local       # the project's .fujimoto.yaml
+fujimoto config unset model --local
+fujimoto config set claude_args --local -- --verbose  # a value starting with -
+fujimoto config list --project other-repo      # another repo's config, from any directory
+fujimoto config set model sonnet --local --project other-repo
 ```
 
 - `list` shows **every** key, including unset ones, with the scopes it can
   be set in and what it does. Read it to find out what is configurable
   before suggesting a change. The `FUJIMOTO_*` environment variables are
   listed too, read-only.
-- `set` and `unset` need `--global` or `--project`. Project config lives in
-  the main clone, so running this from a worktree edits the project's file.
+- `set` and `unset` need `--local` (the project's file) or `--global`.
+  `--project NAME|PATH` only says *which* repo, as on `new` and `chat`;
+  without it, the one containing the current directory.
+- Project config lives in the main clone, so running this from a worktree edits the project's file.
   Comments in the file are kept. Change project config only when the user
   asks, since it affects every session in the project.
 - `copy`, `link` and `init` set up new worktrees; edit them in the main

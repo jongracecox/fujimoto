@@ -69,9 +69,11 @@ fujimoto config list --json
 fujimoto config get model                    # effective value; exit 1 when unset
 fujimoto config get model --global
 fujimoto config set model opus --global
-fujimoto config set model sonnet --project
-fujimoto config unset model --project
-fujimoto config set claude_args --project -- --plugin-dir ./plugins
+fujimoto config set model sonnet --local
+fujimoto config unset model --local
+fujimoto config set claude_args --local -- --plugin-dir ./plugins
+fujimoto config list --project website       # another repo, from any directory
+fujimoto config set model sonnet --local --project website
 ```
 
 | key | scopes | value |
@@ -86,7 +88,15 @@ fujimoto config set claude_args --project -- --plugin-dir ./plugins
 | `on_error` | project | `abort` / `continue` |
 | `copy`, `link`, `init` | project | shown, but edited in `.fujimoto.yaml` itself |
 
-`set` and `unset` need `--global` or `--project`. Project config is the main
+`--local` and `--global` say which file, and `--project` says which repo:
+
+- `set` and `unset` need `--local` (the project's `.fujimoto.yaml`) or
+    `--global`. `get` with neither prints the effective value.
+- `--project NAME|PATH` picks another repo: a path inside it, or a name under
+    `$FUJIMOTO_GIT_ROOT`. Without it, the current repo is used. It can't be
+    combined with `--global`.
+
+Project config is the main
 clone's `.fujimoto.yaml`, even when you run the command from a worktree. Only
 the changed key's lines are rewritten, so comments and the rest of the file
 stay as they were, and a value that would make the file invalid is refused
