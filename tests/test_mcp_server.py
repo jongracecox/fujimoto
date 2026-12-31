@@ -346,6 +346,13 @@ class TestReadTools:
         ):
             mcp_server.message_status()
 
+    def test_agent_instructions_is_the_bundled_guide(self) -> None:
+        assert mcp_server.agent_instructions() == session_query.agent_instructions()
+        # It must keep covering project setup, the part a session tool's
+        # description can't hold.
+        for word in ("copy", "link", "init", ".fujimoto.yaml"):
+            assert word in mcp_server.agent_instructions()
+
 
 # -- Mutating tools --
 
@@ -558,7 +565,12 @@ class TestServer:
     def test_without_key_no_messaging(self) -> None:
         names = _tools(mcp_server.build_server())
         assert "send_message" not in names and "broadcast" not in names
-        assert {"list_sessions", "read_transcript", "stop_session"} <= set(names)
+        assert {
+            "list_sessions",
+            "read_transcript",
+            "stop_session",
+            "agent_instructions",
+        } <= set(names)
 
     def test_with_key_messaging(self) -> None:
         names = _tools(mcp_server.build_server(KEY))
@@ -618,6 +630,7 @@ class TestServer:
                 mcp_server, "listening_sessions", return_value={"listening": []}
             ),
             patch.object(mcp_server, "message_status", return_value={"messages": []}),
+            patch.object(mcp_server, "agent_instructions", return_value="guide"),
         ):
             for name, args in [
                 ("list_sessions", {}),
@@ -625,6 +638,7 @@ class TestServer:
                 ("read_transcript", {"session": "s"}),
                 ("listening_sessions", {}),
                 ("message_status", {}),
+                ("agent_instructions", {}),
             ]:
                 result = self._call(server, name, args)
                 assert not result.is_error, (name, result)
