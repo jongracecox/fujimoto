@@ -112,6 +112,11 @@ will wait for a check that never runs.
 History is linear: pull requests are rebase-merged. Update a branch with
 `git rebase origin/main` rather than merging `main` into it.
 
+[CodeRabbit](https://docs.coderabbit.ai) reviews pull requests, configured in
+`.coderabbit.yaml`. It only reviews automatically once a repository has 10
+stars. Until then, comment `@coderabbitai review` on the pull request to ask
+for a review. Its comments are advisory and don't block a merge.
+
 ### Type Safety
 
 The ty type checker runs in strict mode. Key rules:
