@@ -45,8 +45,10 @@ install command when the extra is missing.
 - **Mutating tools, by subprocess.** `Commands` builds argv and runs
   `sys.executable -m fujimoto … --json` (`__main__.py`) with stdin closed,
   stdout/stderr captured, `SUBPROCESS_TIMEOUT` and `CLAUDE_CODE_SESSION_ID`
-  removed from the env. Non-zero exit → the last stderr line, minus
-  `fujimoto: `, as the tool error. Stderr on success comes back as `notes`
+  removed from the env. Non-zero exit → `_cli_error`: stderr from the first
+  `fujimoto: ` line on, prefixes removed, at most `MAX_ERROR_CHARS` (the last
+  line alone can be only "not launched", with the failed init command above
+  it); with no such line, the last one. Stderr on success comes back as `notes`
   (e.g. chat's trust hint). The runner is injectable (`run=`) for tests.
   - `start_session` runs `new` with the cwd set to the project root
     (`resolve_scope(project=…).root`), because `new`/`resume` check they run

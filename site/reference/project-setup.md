@@ -62,6 +62,11 @@ Notes:
 - **`when`** controls timing: `once` (default) runs only the first time the
     worktree is created; `always` runs on every connection — creating it,
     reconnecting to a running session, and relaunching/resuming an existing one.
+    A `copy` with `always` overwrites the worktree's file each time, so edits
+    made there are lost.
+- **An invalid file** doesn't stop a session from starting, but none of its
+    setup runs. The home screen shows the error, and commands such as
+    `fujimoto new` print `worktree setup skipped` with the reason.
 - **Paths** are relative to the repo root; the destination mirrors the same
     relative path inside the worktree.
 - **`init` commands** run (before the session is attached) via `sh -x`, so each

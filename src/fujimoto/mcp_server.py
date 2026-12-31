@@ -45,6 +45,8 @@ MAX_WAIT = 120.0
 # even a windowed read could flood the client; past this it's told to narrow.
 # A single message asked for by index is never refused.
 MAX_FULL_CHARS = 100_000
+# The most of the CLI's error output a tool error repeats.
+MAX_ERROR_CHARS = 2000
 # How long a start with a prompt waits for Claude's first transcript line.
 START_WAIT = 10.0
 
@@ -486,6 +488,23 @@ def _positional(value: str, what: str) -> str:
     return value
 
 
+def _cli_error(stderr: str) -> str:
+    """What the CLI said went wrong: its own lines, not a subprocess's output.
+
+    From the first `fujimoto: ` line on, because the last one can be only the
+    outcome ("not launched") with the reason above it, and a reason can span
+    lines. Without such a line (argparse, a traceback), the last line.
+    """
+    lines = stderr.splitlines()
+    prefix = "fujimoto: "
+    first = next((i for i, li in enumerate(lines) if li.startswith(prefix)), None)
+    if first is None:
+        return lines[-1]
+    message = "\n".join(line.removeprefix(prefix) for line in lines[first:])
+    # Keep the end: the outcome and the reason nearest it.
+    return message if len(message) <= MAX_ERROR_CHARS else message[-MAX_ERROR_CHARS:]
+
+
 class Commands:
     """The mutating tools: each builds argv, runs the CLI, parses its JSON."""
 
@@ -543,8 +562,9 @@ class Commands:
         debug.log("mcp.cli", command=command, rc=result.returncode)
         stderr = result.stderr.strip()
         if result.returncode != 0:
-            message = stderr.splitlines()[-1] if stderr else f"exit {result.returncode}"
-            raise FujimotoToolError(message.removeprefix("fujimoto: "))
+            raise FujimotoToolError(
+                _cli_error(stderr) if stderr else f"exit {result.returncode}"
+            )
         try:
             data = json.loads(result.stdout)
         except json.JSONDecodeError as e:
@@ -883,7 +903,9 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         worktrees relate, and how a project's optional `.fujimoto.yaml` sets
         up worktrees (copy/link/init). Read it when a question about how
         fujimoto works needs more than a tool description. Its shell examples
-        assume a terminal; tools cover the same ground without one."""
+        assume a terminal: the tools cover sessions and messages, but
+        `config`, `link` and `update` have no tool, so give the user those
+        commands to run."""
         return await call("agent_instructions", agent_instructions)
 
     @server.tool(name="listening_sessions", annotations=read_only)
@@ -930,7 +952,9 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         existing worktree with this title is reused. `prompt` is its first
         message. Returns its tmux name and Claude session id. The project's
         optional `.fujimoto.yaml` worktree setup (copy/link/init) runs
-        first; a failing step can abort the launch (see agent_instructions)."""
+        first; a failing init command can abort the launch, and `notes`
+        carries its output and warnings, such as an invalid file being
+        skipped (see agent_instructions)."""
         return await call(
             "start_session",
             lambda: commands.start_session(

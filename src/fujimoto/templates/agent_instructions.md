@@ -250,12 +250,14 @@ fujimoto config set model sonnet --local --project other-repo
     (Linux). A symlink saves more disk, but overlapping runs in two
     worktrees can give wrong results.
   - Every entry takes `when:` — `once` (the default: only when the
-    worktree is created) or `always` (also on every relaunch and resume,
-    which is how `.env` can be kept in sync with the main repo).
+    worktree is created) or `always` (also on every reconnect, relaunch and
+    resume). `copy` with `always` keeps a file such as `.env` in sync with the
+    main repo by overwriting it, so edits made to it in the worktree are lost.
   - A failing init command stops the run unless its `continue_on_error:
     true`, and with top-level `on_error: abort` (the default) the launch is
-    cancelled rather than starting the session. Failures surface to the
-    user, not silently.
+    cancelled rather than starting the session. A `copy` or `link` problem
+    is only a warning. If the file itself is invalid, the session starts
+    without any of this setup and stderr says "worktree setup skipped".
   Full syntax and examples: the bundled `fujimoto.yaml.template`, and
   https://jongracecox.github.io/fujimoto/reference/project-setup/
 - `model` is passed to claude as `--model` at every launch unless the

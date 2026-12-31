@@ -38,7 +38,7 @@ into a half-ready session.
 ```yaml
 copy:
   - path: config/secrets.json
-    when: always                          # refresh it on every launch
+    when: always                          # overwrite it on every launch
 claude_args: [--plugin-dir, ./plugins]    # for every session in this project
 model: sonnet                             # this project's default model
 ```

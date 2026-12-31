@@ -484,6 +484,32 @@ class TestCommands:
         with pytest.raises(FujimotoToolError, match=r"^session 8f is not running$"):
             Commands(run=run).stop_session("8f")
 
+    def test_cli_error_keeps_the_reason_above_the_outcome(self) -> None:
+        run = FakeRun(
+            rc=1,
+            stderr="+ uv sync\nerror: no lockfile\n"
+            "fujimoto: init: 'uv sync\n--frozen' failed (exit code 2)\n"
+            "fujimoto: project config setup failed; not launched\n",
+        )
+        with pytest.raises(FujimotoToolError) as exc:
+            Commands(run=run).stop_session("x")
+        assert str(exc.value) == (
+            "init: 'uv sync\n--frozen' failed (exit code 2)\n"
+            "project config setup failed; not launched"
+        )
+
+    def test_cli_error_is_bounded_and_keeps_the_end(self) -> None:
+        run = FakeRun(rc=1, stderr="fujimoto: " + "x" * 5000 + "\nfujimoto: the end")
+        with pytest.raises(FujimotoToolError) as exc:
+            Commands(run=run).stop_session("x")
+        assert len(str(exc.value)) == mcp_server.MAX_ERROR_CHARS
+        assert str(exc.value).endswith("the end")
+
+    def test_cli_error_from_argparse_is_the_last_line(self) -> None:
+        run = FakeRun(rc=2, stderr="usage: fujimoto stop\nfujimoto stop: error: bad")
+        with pytest.raises(FujimotoToolError, match="^fujimoto stop: error: bad$"):
+            Commands(run=run).stop_session("x")
+
     def test_cli_error_without_stderr(self) -> None:
         with pytest.raises(FujimotoToolError, match="exit 2"):
             Commands(run=FakeRun(rc=2)).stop_session("8f")
