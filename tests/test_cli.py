@@ -1210,9 +1210,11 @@ class TestApplyWorktreeConfig:
             assert _apply_worktree_config(wt) is True
             mock_mark.assert_called_once_with(wt)
 
-    def test_config_error_skips_and_proceeds(self, tmp_path: Path) -> None:
-        # Malformed config is surfaced on the home screen; at launch it is just
-        # skipped (no pause, no apply) and the session still opens.
+    def test_config_error_skips_and_proceeds(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        # At launch a malformed config is skipped (no pause, no apply) and the
+        # session still opens, but it says so: `new` has no home screen.
         from fujimoto.cli import _apply_worktree_config
         from fujimoto.config import ConfigError
 
@@ -1231,6 +1233,9 @@ class TestApplyWorktreeConfig:
             assert _apply_worktree_config(wt) is True
             mock_apply.assert_not_called()
             mock_pause.assert_not_called()
+        out = capsys.readouterr()
+        assert out.err == "fujimoto: worktree setup skipped: bad yaml\n"
+        assert out.out == ""
 
 
 class TestPauseForKey:

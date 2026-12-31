@@ -19,7 +19,8 @@
 #   once   (default) — only the first time the worktree is created
 #   always           — on every connection: first create, reconnecting to a
 #                      running session, and relaunching/resuming an existing one
-#                      (use this to keep e.g. .env in sync with the main repo)
+#                      (use this to keep e.g. .env in sync with the main repo;
+#                      it overwrites any edits made to it in the worktree)
 #
 # All actions run in fujimoto (before the session is attached), so init output
 # is shown with a shell trace; on a non-`continue_on_error` failure you're asked

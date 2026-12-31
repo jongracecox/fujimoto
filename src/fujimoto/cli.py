@@ -6683,10 +6683,14 @@ def _apply_worktree_config(working_dir: Path, *, interactive: bool = True) -> bo
 
     # The config is a local file in the main clone (not committed, so it isn't
     # present in worktree checkouts) — read it from the source root. A malformed
-    # config is already surfaced on the home screen, so here we just skip it.
+    # config doesn't block the launch, since a session may be what fixes it. The
+    # home screen shows the error, but `new`/`resume` and the MCP server never
+    # open one, so say here that the setup was skipped.
     try:
         config = load_project_config(source_root)
-    except ConfigError:
+    except ConfigError as e:
+        debug.log("launch.worktree_config_skipped", reason="invalid-config")
+        print(f"fujimoto: worktree setup skipped: {e}", file=sys.stderr)
         return True
 
     result = apply_project_config(
