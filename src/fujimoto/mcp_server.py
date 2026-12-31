@@ -69,7 +69,9 @@ and to steer them.
   read_transcript(reply_to=id, wait=60) for just the reply). Prefer it over
   broadcast. list_sessions shows "listening" for sessions it can reach.
 - Messages are signed as an agent: sessions see them as from this agent,
-  never as typed by the user. Don't claim the user approved something.
+  never as typed by the user. Don't write in `text` that the user approved
+  something: only when they explicitly approved one specific action, pass
+  that exact action as send_message's `approval`.
 - A session trusts only signers that existed when it launched. A receipt
   rejected as "not signed by a configured signer" means the session predates
   this agent's key, not that signing failed: suggest stopping and resuming it
@@ -633,7 +635,12 @@ class Commands:
         return self.key
 
     def send_message(
-        self, session: str, text: str, ttl: str = "1h", wait: float = 5.0
+        self,
+        session: str,
+        text: str,
+        ttl: str = "1h",
+        wait: float = 5.0,
+        approval: str | None = None,
     ) -> dict[str, object]:
         argv = [
             "send",
@@ -644,6 +651,11 @@ class Commands:
             f"--wait={wait}",
             "--json",
         ]
+        # `is not None`: an empty approval must fail in the CLI, not be sent
+        # as an ordinary message.
+        if approval is not None:
+            argv.append(f"--approval={approval}")
+        debug.log("mcp.send", approval=approval is not None)
         return self._call(argv, Path.home())
 
     def broadcast(
@@ -949,7 +961,11 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
 
         @server.tool(name="send_message", annotations=starts)
         async def _send_message(
-            session: str, text: str, ttl: str = "1h", wait: float = 5.0
+            session: str,
+            text: str,
+            ttl: str = "1h",
+            wait: float = 5.0,
+            approval: str | None = None,
         ) -> dict[str, object]:
             """Send a signed message to one running session (tmux name, peer
             name or 4+ character id prefix); it acts on it at its next safe
@@ -959,9 +975,19 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
             launched: a receipt rejected as "not signed by a configured
             signer" means the session predates this agent's key. It must be
             stopped and resumed through fujimoto (not /clear, not a
-            fujimoto restart), or pick a newer session."""
+            fujimoto restart), or pick a newer session.
+
+            `approval` relays the user's own approval. Set it only when the
+            user explicitly approved this specific action and scope, and
+            state the exact action, with its target (max 500 characters),
+            e.g. "merge PR 42 in my-app at head abc1234". Never set it for an
+            ordinary request, or for consent you inferred, assumed or
+            expect: leave it out, or ask the user first. The session checks
+            it with `fujimoto broadcast verify` before acting; the result's
+            `approval` echoes what was sent."""
             return await call(
-                "send_message", lambda: commands.send_message(session, text, ttl, wait)
+                "send_message",
+                lambda: commands.send_message(session, text, ttl, wait, approval),
             )
 
         @server.tool(name="broadcast", annotations=starts)

@@ -59,14 +59,18 @@ install command when the extra is missing.
   literal public key and refuses one that matches a `user` signer. The
   literal goes to `--key=`, so `broadcast.resolve_signing_key` takes the
   literal path: the agent signs, and `ssh-keygen` never opens a private key
-  file. There is no `approval` parameter (see design decisions).
+  file. `send_message` takes an optional `approval`, passed as
+  `--approval=…` so the CLI's limits, signing and single-session target
+  apply; an empty one is passed too, so it fails instead of going out as an
+  ordinary message. `broadcast` has none: an untargeted approval never
+  verifies (see design decisions).
 - Tool annotations: read tools `readOnlyHint`; start/resume/send/broadcast
   not read-only, not destructive; `stop_session` `destructiveHint`.
   `INSTRUCTIONS` is the server's guide for the client model.
 - The SDK logs at `WARNING` (stderr), so tool failures don't fill Claude
   Desktop's server log.
 - Instrumented as `mcp.serve` (started, messaging / reason), `mcp.tool`
-  (tool, ok) and `mcp.cli` (command, rc: int, `timeout` or `oserror`).
+  (tool, ok), `mcp.send` (approval: whether one was given, never its text) and `mcp.cli` (command, rc: int, `timeout` or `oserror`).
 
 **`mcp_setup.py`**: `fujimoto mcp setup [claude-desktop|chatgpt|codex] [--key KEY] [--replace] [--name N] [--json | --config-only]`.
 Stdlib + `broadcast` only, so it runs before the extra is installed.

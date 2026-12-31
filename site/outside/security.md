@@ -51,7 +51,12 @@ approval pasted into a PR comment or a file can't pass.
 
 It proves which key signed the approval. It doesn't prove that you gave it, so
 trust an agent with approvals only as far as you trust it to report you
-accurately. The MCP server can't send approvals at all.
+accurately.
+
+The MCP server can relay approvals too, through `send_message`'s `approval`.
+Its key is used on this machine, so any local process that reaches your SSH
+agent could sign an approval as `claude-desktop`. Before you accept its
+approvals in your `CLAUDE.md`, use a key that asks before every signature.
 
 ## Good habits
 

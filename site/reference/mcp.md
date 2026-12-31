@@ -43,7 +43,7 @@ and stop them, and message them.
 | `start_chat` | Chat session, no worktree | `fujimoto chat --detach` |
 | `resume_session` | Bring a stopped session back (or fork it) | `fujimoto resume --detach` |
 | `stop_session` | Stop a running session; `park` marks it parked instead of stopped | `fujimoto stop` (`--park`) |
-| `send_message` | Signed message to one session *(only with a key)* | `fujimoto send` |
+| `send_message` | Signed message to one session *(only with a key)*; `approval` relays an action you approved | `fujimoto send` (`--approval`) |
 | `broadcast` | Signed message to a project or everyone *(only with a key)* | `fujimoto broadcast send` |
 
 `list_sessions`, `search_sessions` and `read_transcript` answer in the same
@@ -157,8 +157,13 @@ write. Exit 1 when any check fails.
 - **The agent is the boundary.** Anything running as you that can reach the
     agent can sign as `claude-desktop`. That is why per-use confirmation (step
     2) matters, and why setup reports it as a warning it can't verify.
-- **No relayed approvals.** The server has no way to send `--approval`:
-    nothing it sends claims you approved an action.
+- **Relayed approvals are opt-in.** When you explicitly approve an action,
+    `send_message` can carry it as `approval`, the same as `fujimoto send
+    --approval`: one session only, at most 500 characters. The session checks it
+    with `fujimoto broadcast verify`, and it counts only if [your `CLAUDE.md`
+    says so](messaging.md#agents-as-senders). `broadcast` can't carry one. See
+    [what a relayed approval proves](../outside/security.md#what-a-relayed-approval-proves)
+    before accepting them from a key on this machine.
 - **Claude Desktop asks before each tool call** (unless you allow a tool
     always). Starting and stopping sessions and sending messages are marked as
     write tools, and `stop_session` as destructive.
