@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -443,6 +448,13 @@ class TestCommands:
             "--json",
         ]
 
+    @pytest.mark.parametrize("approval", ["merge PR 42", "", "--json"])
+    def test_send_passes_an_approval_to_the_cli(self, approval: str) -> None:
+        """Even an empty one, so the CLI refuses it rather than it being dropped."""
+        run = FakeRun({"id": "m1"})
+        Commands(key=KEY, run=run).send_message("s", "go", approval=approval)
+        assert run.argv[-1] == f"--approval={approval}"
+
     def test_broadcast_needs_one_scope(self) -> None:
         run = FakeRun()
         c = Commands(key=KEY, run=run)
@@ -624,6 +636,142 @@ class TestServer:
         server = mcp_server.build_server()
         with pytest.raises(ToolError, match="unknown role"):
             self._call(server, "read_transcript", {"session": "s", "roles": ["x"]})
+
+
+@pytest.mark.skipif(
+    shutil.which("ssh-keygen") is None, reason="needs OpenSSH ssh-keygen"
+)
+class TestRelayedApproval:
+    """send_message through the real CLI, signing with throwaway keys."""
+
+    TARGET = "9938a857-65f1-47cc-9562-0b987d9654f4"
+    ELSEWHERE = "1111ffff-0000-4000-8000-000000000000"
+    ACTION = "merge PR 42 in my-app at head abc1234"
+
+    @pytest.fixture(autouse=True)
+    def _home(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+        monkeypatch.setattr(broadcast, "_registry_names", lambda: {})
+        broadcast.ensure_dirs()
+        (broadcast.state_dir() / "1.lock").write_text(
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "session_id": self.TARGET,
+                    "project": "my-app",
+                    "cwd": "/c",
+                }
+            )
+        )
+
+    @pytest.fixture
+    def key(self, tmp_path: Path) -> Path:
+        path, public = self._keypair(tmp_path, "desktop")
+        _signers(("claude-desktop", public, "agent"))
+        return path
+
+    @staticmethod
+    def _keypair(dir_: Path, name: str) -> tuple[Path, str]:
+        path = dir_ / name
+        subprocess.run(
+            ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(path)],
+            check=True,
+        )
+        public = path.with_suffix(".pub").read_text()
+        return path, broadcast.normalize_public_key(public)
+
+    @staticmethod
+    def _cli(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        """The real CLI, in this process so it keeps the test's isolation."""
+        from fujimoto import cli
+
+        out, err, rc = io.StringIO(), io.StringIO(), 0
+        with (
+            patch("sys.argv", ["fujimoto", *argv]),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            try:
+                cli.main()
+            except SystemExit as e:
+                rc = e.code if isinstance(e.code, int) else 1
+        return subprocess.CompletedProcess(argv, rc, out.getvalue(), err.getvalue())
+
+    def _send(self, key: Path, **args: object) -> dict[str, Any]:
+        """The tool as a client calls it."""
+        import anyio
+
+        server = mcp_server.build_server(str(key), run=self._cli)
+        call = {"session": self.TARGET[:8], "text": "Go ahead.", "wait": 0, **args}
+
+        async def go() -> Any:
+            return await server.call_tool("send_message", call)
+
+        result = anyio.run(go)
+        return json.loads(result.content[0].text)
+
+    def test_with_approval_verifies_for_the_target_only(self, key: Path) -> None:
+        sent = self._send(key, approval=self.ACTION)
+        assert sent["approval"] == self.ACTION
+        assert sent["session"] == self.TARGET and sent["signer"] == "claude-desktop"
+
+        verdict = broadcast.verify_approval(sent["id"], self.TARGET)
+        assert verdict.passed and verdict.signer == "claude-desktop"
+        assert f"action: {self.ACTION}" in broadcast.format_verdict(verdict)
+
+        other = broadcast.verify_approval(sent["id"], self.ELSEWHERE)
+        assert not other.passed
+        assert any("not this one" in f for f in other.failures)
+
+    def test_follow_message_reports_it(self, key: Path) -> None:
+        sent = self._send(key, approval=self.ACTION)
+        report = mcp_server.follow_message(sent["id"], format="json")
+        assert isinstance(report, dict)
+        approval = cast("dict[str, Any]", report["approval"])
+        assert approval["text"] == self.ACTION
+        assert approval["verifiable"] is True
+        assert approval["recipient_check"] != "passed"  # it hasn't run verify
+
+    def test_without_approval_nothing_changes(self, key: Path) -> None:
+        sent = self._send(key)
+        assert sent["approval"] is None
+        entry = broadcast.find_entry(sent["id"])
+        assert b"approval" not in entry.path.read_bytes()
+        verdict = broadcast.verify_approval(sent["id"], self.TARGET)
+        assert verdict.failures == ("the message carries no approval",)
+
+    @pytest.mark.parametrize("bad", ["", "  ", "x" * 501])
+    def test_bad_length_sends_nothing(self, key: Path, bad: str) -> None:
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        with pytest.raises(ToolError, match="1-500 characters"):
+            self._send(key, approval=bad)
+        assert broadcast.list_entries() == []
+
+    def test_untrusted_key_sends_nothing(self, key: Path, tmp_path: Path) -> None:
+        from mcp.server.mcpserver.exceptions import ToolError
+
+        rogue, _ = self._keypair(tmp_path, "rogue")
+        with pytest.raises(ToolError):
+            self._send(rogue, approval=self.ACTION)
+        assert broadcast.list_entries() == []
+
+    def test_a_signer_removed_later_no_longer_verifies(self, key: Path) -> None:
+        sent = self._send(key, approval=self.ACTION)
+        _signers(("someone-else", OTHER, "agent"))
+        verdict = broadcast.verify_approval(sent["id"], self.TARGET)
+        assert not verdict.passed and verdict.failures[0].startswith("signature:")
+
+    def test_only_send_message_takes_one(self) -> None:
+        import anyio
+
+        tools = {t.name: t for t in anyio.run(mcp_server.build_server(KEY).list_tools)}
+        assert "explicitly approved" in (tools["send_message"].description or "")
+        assert "approval" in tools["send_message"].input_schema["properties"]
+        assert "approval" not in tools["send_message"].input_schema["required"]
+        assert "approval" not in tools["broadcast"].input_schema["properties"]
 
 
 class TestServe:

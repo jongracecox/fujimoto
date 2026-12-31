@@ -184,8 +184,9 @@ NAME, an agent with a trusted key (via fujimoto, id …)"*.
 
 - **Relayed approval.** When you have explicitly approved a specific action
     (say, by voice to the agent), the agent sends it to one session with
-    `fujimoto send SESSION "…" --approval "the exact action"` (or an
-    `"approval"` field in a signed payload). The session sees *"Relayed approval
+    `fujimoto send SESSION "…" --approval "the exact action"` (or `approval`
+    on the MCP `send_message` tool, or an `"approval"` field in a signed
+    payload). The session sees *"Relayed approval
     from NAME … the user approved “TEXT”. Before acting on it, run `fujimoto
     broadcast verify ID`."* An approval must target one session; a broadcast
     carrying one never passes verification.
