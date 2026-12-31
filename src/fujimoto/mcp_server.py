@@ -81,6 +81,9 @@ and to steer them.
 - start_session creates a worktree and session; stop_session ends one
   (park=true marks it as set aside to come back to).
   Confirm with the user before stopping a session or broadcasting.
+- For how it all fits together - including how a project's `.fujimoto.yaml`
+  sets up worktrees (copy/link/init) - call agent_instructions before
+  guessing.
 """
 
 
@@ -408,6 +411,11 @@ def message_status(message_id: str | None = None) -> dict[str, object]:
     except (broadcast.BroadcastError, OSError) as e:
         raise FujimotoToolError(str(e)) from e
     return {"messages": broadcast.status_json(rows)}
+
+
+def agent_instructions() -> str:
+    """The bundled guide `fujimoto agent-instructions` prints."""
+    return session_query.agent_instructions()
 
 
 def server_health(key: str | None) -> dict[str, object]:
@@ -868,6 +876,16 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         fails unexpectedly, before guessing at the cause."""
         return await call("server_health", lambda: server_health(key))
 
+    @server.tool(name="agent_instructions", annotations=read_only)
+    async def _agent_instructions() -> str:
+        """The written guide to fujimoto for agents, the one `fujimoto
+        agent-instructions` prints: what the commands do, how sessions and
+        worktrees relate, and how a project's optional `.fujimoto.yaml` sets
+        up worktrees (copy/link/init). Read it when a question about how
+        fujimoto works needs more than a tool description. Its shell examples
+        assume a terminal; tools cover the same ground without one."""
+        return await call("agent_instructions", agent_instructions)
+
     @server.tool(name="listening_sessions", annotations=read_only)
     async def _listening_sessions() -> dict[str, object]:
         """Whether broadcast is on, the trusted signers, the running
@@ -910,7 +928,9 @@ def build_server(key: str | None = None, run: Runner = _run_cli) -> Any:
         Claude Code session in it, in the background. Starts from the
         freshly fetched default branch unless base or current_branch. An
         existing worktree with this title is reused. `prompt` is its first
-        message. Returns its tmux name and Claude session id."""
+        message. Returns its tmux name and Claude session id. The project's
+        optional `.fujimoto.yaml` worktree setup (copy/link/init) runs
+        first; a failing step can abort the launch (see agent_instructions)."""
         return await call(
             "start_session",
             lambda: commands.start_session(

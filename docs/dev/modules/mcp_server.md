@@ -13,8 +13,11 @@ install command when the extra is missing.
   `read_transcript`, `listening_sessions`, `message_status`,
   `follow_message` (`follow.follow`, `wait` capped at `MAX_WAIT`, text or
   JSON; see [follow.md](follow.md)), `server_health`
-  (`mcp_doctor.self_checks` with the server's own key and environment) call
-  `session_query` / `broadcast`. The first three take `format: "text" |
+  (`mcp_doctor.self_checks` with the server's own key and environment) and
+  `agent_instructions` (`session_query.agent_instructions()`, the bundled
+  guide `fujimoto agent-instructions` prints, so a client without a shell
+  can read it; MCP clients read no CLAUDE.md and can't run CLI commands)
+  call `session_query` / `broadcast`. The first three take `format: "text" |
   "json"` (default text): text is the CLI's own `format_list` /
   `format_search` / `format_log`, minus their "Next: fujimoto …" CLI hint
   lines (`_text`); JSON is `list_json` / `search_json` / `log_json`. A tool
@@ -66,7 +69,11 @@ install command when the extra is missing.
   verifies (see design decisions).
 - Tool annotations: read tools `readOnlyHint`; start/resume/send/broadcast
   not read-only, not destructive; `stop_session` `destructiveHint`.
-  `INSTRUCTIONS` is the server's guide for the client model.
+  `INSTRUCTIONS` is the server's guide for the client model, ends by naming
+  `agent_instructions` as where the fuller guide lives (worktree setup
+  included), and never re-explains what the guide's CLI sections cover:
+  the two are kept in step by pointing, not by duplicating
+  (see [design decisions](../design-decisions.md)).
 - The SDK logs at `WARNING` (stderr), so tool failures don't fill Claude
   Desktop's server log.
 - Instrumented as `mcp.serve` (started, messaging / reason), `mcp.tool`

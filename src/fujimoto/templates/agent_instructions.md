@@ -230,12 +230,33 @@ fujimoto config set model sonnet --local --project other-repo
   without it, the one containing the current directory.
 - Project config lives in the main clone, so running this from a worktree edits the project's file.
   Comments in the file are kept. Change project config only when the user
-  asks, since it affects every session in the project.
+  asks, since it affects every session in the project. It is usually a
+  local, uncommitted file (it often references local-only paths such as
+  `.env`), so a fresh clone won't have it.
 - `copy`, `link` and `init` set up new worktrees; edit them in the main
-  clone's `.fujimoto.yaml`. To share a tool cache such as `.mypy_cache`,
-  prefer cloning it in `init` with `cp -cRp` (macOS) or `cp -Rp --reflink=auto`
-  (Linux). A symlink saves more disk, but overlapping runs in two worktrees can
-  give wrong results. Comparison:
+  clone's `.fujimoto.yaml`:
+  - **`copy`** — files copied into a new worktree, sources relative to the
+    main repo root and mirrored at the same relative path inside; glob
+    patterns are allowed.
+  - **`link`** — a hard link instead of a copy: shared storage, and edits
+    through either path change the same file. `type: symbolic` makes a
+    symlink, which also works across filesystems (a hard link that can't
+    cross falls back to a copy with a warning).
+  - **`init`** — shell commands run in the worktree after copy/link, such
+    as `uv sync` or cloning a tool cache. The working directory is the
+    worktree root; `{{ source_dir }}` and `{{ worktree_dir }}` are
+    substituted. To share a tool cache such as `.mypy_cache`, prefer
+    cloning it in `init` with `cp -cRp` (macOS) or `cp -Rp --reflink=auto`
+    (Linux). A symlink saves more disk, but overlapping runs in two
+    worktrees can give wrong results.
+  - Every entry takes `when:` — `once` (the default: only when the
+    worktree is created) or `always` (also on every relaunch and resume,
+    which is how `.env` can be kept in sync with the main repo).
+  - A failing init command stops the run unless its `continue_on_error:
+    true`, and with top-level `on_error: abort` (the default) the launch is
+    cancelled rather than starting the session. Failures surface to the
+    user, not silently.
+  Full syntax and examples: the bundled `fujimoto.yaml.template`, and
   https://jongracecox.github.io/fujimoto/reference/project-setup/
 - `model` is passed to claude as `--model` at every launch unless the
   session's launch options already set one. Project beats global. It is
